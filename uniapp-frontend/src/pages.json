@@ -1,0 +1,76 @@
+{
+  "pages": [
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationBarTitleText": "首页"
+      }
+    },
+    {
+      "path": "pages/login/login",
+      "style": {
+        "navigationBarTitleText": "登录",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/overtime/apply",
+      "style": {
+        "navigationBarTitleText": "加班申请"
+      }
+    },
+    {
+      "path": "pages/overtime/pending",
+      "style": {
+        "navigationBarTitleText": "待审批"
+      }
+    },
+    {
+      "path": "pages/overtime/approve",
+      "style": {
+        "navigationBarTitleText": "审批详情"
+      }
+    },
+    {
+      "path": "pages/leave/leave-apply",
+      "style": {
+        "navigationBarTitleText": "调休申请"
+      }
+    },
+    {
+      "path": "pages/overtime/my-overtime",
+      "style": {
+        "navigationBarTitleText": "我的加班单"
+      }
+    },
+    {
+      "path": "pages/overtime/approved",
+      "style": {
+        "navigationBarTitleText": "审批记录"
+      }
+    },
+    {
+      "path": "pages/overtime/print",
+      "style": {
+        "navigationBarTitleText": "加班审批表打印"
+      }
+    },  
+    { "path": "pages/leave/my-leave", "style": { "navigationBarTitleText": "我的调休单" } },
+    { "path": "pages/leave/leave-pending", "style": { "navigationBarTitleText": "待审批调休" } },
+    { "path": "pages/leave/leave-approve", "style": { "navigationBarTitleText": "调休审批详情" } },
+    { "path": "pages/leave/leave-approved", "style": { "navigationBarTitleText": "调休审批记录" } },
+    { "path": "pages/leave/leave-print", "style": { "navigationBarTitleText": "调休审批表打印" } },
+    {
+      "path": "pages/admin/users",
+      "style": {
+        "navigationBarTitleText": "用户管理"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "加班调休申请系统",
+    "navigationBarBackgroundColor": "#667eea",
+    "backgroundColor": "#f5f5f5"
+  }
+}
