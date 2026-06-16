@@ -59,7 +59,7 @@
     { "path": "pages/leave/leave-pending", "style": { "navigationBarTitleText": "待审批调休" } },
     { "path": "pages/leave/leave-approve", "style": { "navigationBarTitleText": "调休审批详情" } },
     { "path": "pages/leave/leave-approved", "style": { "navigationBarTitleText": "调休审批记录" } },
-    { "path": "pages/leave/leave-print", "style": { "navigationBarTitleText": "调休审批表打印" } },
+    { "path": "pages/leave/leave-print", "style": { "navigationStyle": "custom", "navigationBarTitleText": "调休审批表打印" } },
     {
       "path": "pages/admin/users",
       "style": {

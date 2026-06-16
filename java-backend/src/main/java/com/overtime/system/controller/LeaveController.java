@@ -75,6 +75,7 @@ public class LeaveController {
         private String approverEmployeeNo;
         private String signatureData;
         private String remark;
+        private String status;
 
         public String getApproverEmployeeNo() { return approverEmployeeNo; }
         public void setApproverEmployeeNo(String v) { this.approverEmployeeNo = v; }
@@ -82,6 +83,8 @@ public class LeaveController {
         public void setSignatureData(String v) { this.signatureData = v; }
         public String getRemark() { return remark; }
         public void setRemark(String v) { this.remark = v; }
+        public String getStatus() { return status; }
+        public void setStatus(String v) { this.status = v; }
     }
 
     public static class BatchApproveRequest {
@@ -89,6 +92,7 @@ public class LeaveController {
         private String approverEmployeeNo;
         private String signatureData;
         private String remark;
+        private String status;
 
         public List<Long> getIds() { return ids; }
         public void setIds(List<Long> v) { this.ids = v; }
@@ -98,5 +102,7 @@ public class LeaveController {
         public void setSignatureData(String v) { this.signatureData = v; }
         public String getRemark() { return remark; }
         public void setRemark(String v) { this.remark = v; }
+        public String getStatus() { return status; }
+        public void setStatus(String v) { this.status = v; }
     }
 }
