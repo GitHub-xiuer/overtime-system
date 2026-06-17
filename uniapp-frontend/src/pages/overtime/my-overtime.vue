@@ -122,9 +122,7 @@ const handleItemClick = (item) => {
       url: `/pages/overtime/apply?id=${item.id}`
     })
   } else {
-    uni.navigateTo({
-      url: `/pages/overtime/apply?id=${item.id}&view=true`
-    })
+    uni.navigateTo({ url: `/pages/overtime/detail?id=${item.id}` })
   }
 }
 

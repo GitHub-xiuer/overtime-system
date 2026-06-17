@@ -25,7 +25,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { request } from '@/utils/request.js'
 
@@ -34,7 +34,7 @@ const leaveList = ref([])
 function formatDate(date) { if (!date) return ''; const d = new Date(date); return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}` }
 function formatDateTime(dt) { if (!dt) return ''; const d = new Date(dt); return `${formatDate(d)} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}` }
 function getStatusLabel(s) { const m = { DRAFT: '草稿', PENDING: '待审批', APPROVED: '已通过', REJECTED: '已拒绝' }; return m[s] || s || '未知' }
-function onItemClick(item) { if (item.status === 'DRAFT') uni.navigateTo({ url: `/pages/leave/leave-apply?id=${item.id}` }); else uni.navigateTo({ url: `/pages/leave/leave-approve?id=${item.id}` }) }
+function onItemClick(item) { if (item.status === 'DRAFT') uni.navigateTo({ url: `/pages/leave/leave-apply?id=${item.id}` }); else uni.navigateTo({ url: `/pages/leave/leave-detail?id=${item.id}` }) }
 
 async function loadData() {
   try {
@@ -48,6 +48,7 @@ async function loadData() {
   }
 }
 
+onMounted(() => { loadData() })
 onShow(() => { loadData() })
 </script>
 

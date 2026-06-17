@@ -71,10 +71,13 @@
           <td colspan="2" style="border:1px solid #000;text-align:center;padding:8px 10px;vertical-align:middle;font-size:11pt;">{{ detail.phone }}</td>
         </tr>
 
-        <!-- 行8：部门负责人意见 | 空 | 人力资源部意见 | 空 -->
+        
+               <!-- 行8：部门负责人意见 | 签名 | 人力资源部意见 | 空 -->
         <tr>
           <td colspan="2" class="label multi-line" style="border:1px solid #000;text-align:center;padding:8px 10px;vertical-align:middle;line-height:1.5;">部门负责人<br/>意见</td>
-          <td colspan="1" class="blank-cell" style="border:1px solid #000;padding:8px 10px;vertical-align:middle;min-height:42px;"></td>
+          <td colspan="1" class="blank-cell" style="border:1px solid #000;padding:8px 10px;vertical-align:middle;min-height:42px;">
+            <img v-if="detail && detail.signature" :src="detail.signature" style="max-width:160px;max-height:70px;display:block;" />
+          </td>
           <td colspan="1" class="label multi-line" style="border:1px solid #000;text-align:center;padding:8px 10px;vertical-align:middle;line-height:1.5;">人力资源部<br/>意见</td>
           <td colspan="2" class="blank-cell" style="border:1px solid #000;padding:8px 10px;vertical-align:middle;min-height:42px;"></td>
         </tr>
@@ -205,6 +208,16 @@ export default {
       const d = new Date(date)
       if (isNaN(d.getTime())) return null
       return d
+    },
+    formatDateFull(dt) {
+      if (!dt) return ''
+      const d = new Date(dt)
+      const y = d.getFullYear()
+      const m = (d.getMonth() + 1).toString().padStart(2, '0')
+      const day = d.getDate().toString().padStart(2, '0')
+      const h = d.getHours().toString().padStart(2, '0')
+      const min = d.getMinutes().toString().padStart(2, '0')
+      return `${y}-${m}-${day} ${h}:${min}`
     },
     loadDetail(id) {
       const self = this

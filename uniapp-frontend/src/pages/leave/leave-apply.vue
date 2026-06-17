@@ -170,6 +170,7 @@
 </template>
 
 <script>
+import { request } from '@/utils/request.js'
 export default {
   data() {
     const now = new Date()
@@ -323,24 +324,26 @@ export default {
         status: 'DRAFT'
       }
       if (this.editId) {
-        uni.request({
-          url: '/api/leave/' + this.editId,
+        request({
+          url: '/leave/' + this.editId,
           method: 'PUT',
-          data: payload,
-          success: function(res) {
-            if (res.statusCode === 200) { uni.showToast({ title: '保存成功', icon: 'success' }); setTimeout(function() { uni.navigateBack() }, 1500) }
-            else { uni.showToast({ title: '保存失败', icon: 'none' }) }
-          }
+          data: payload
+        }).then(() => {
+          uni.showToast({ title: '保存成功', icon: 'success' })
+          setTimeout(() => { uni.navigateBack() }, 1500)
+        }).catch(() => {
+          uni.showToast({ title: '保存失败', icon: 'none' })
         })
       } else {
-        uni.request({
-          url: '/api/leave',
+        request({
+          url: '/leave',
           method: 'POST',
-          data: payload,
-          success: function(res) {
-            if (res.statusCode === 200) { uni.showToast({ title: '保存成功', icon: 'success' }); setTimeout(function() { uni.navigateBack() }, 1500) }
-            else { uni.showToast({ title: '保存失败', icon: 'none' }) }
-          }
+          data: payload
+        }).then(() => {
+          uni.showToast({ title: '保存成功', icon: 'success' })
+          setTimeout(() => { uni.navigateBack() }, 1500)
+        }).catch(() => {
+          uni.showToast({ title: '保存失败', icon: 'none' })
         })
       }
     },
@@ -367,25 +370,27 @@ export default {
         phone: this.formData.phone,
         status: 'PENDING'
       }
-      if (this.editId) {
-        uni.request({
-          url: '/api/leave/' + this.editId,
+     if (this.editId) {
+        request({
+          url: '/leave/' + this.editId,
           method: 'PUT',
-          data: payload,
-          success: function(res) {
-            if (res.statusCode === 200) { uni.showToast({ title: '提交成功', icon: 'success' }); setTimeout(function() { uni.reLaunch({ url: '/pages/index/index' }) }, 1500) }
-            else { uni.showToast({ title: '提交失败', icon: 'none' }) }
-          }
+          data: payload
+        }).then(() => {
+          uni.showToast({ title: '提交成功', icon: 'success' })
+          setTimeout(() => { uni.reLaunch({ url: '/pages/index/index' }) }, 1500)
+        }).catch(() => {
+          uni.showToast({ title: '提交失败', icon: 'none' })
         })
       } else {
-        uni.request({
-          url: '/api/leave',
+        request({
+          url: '/leave',
           method: 'POST',
-          data: payload,
-          success: function(res) {
-            if (res.statusCode === 200) { uni.showToast({ title: '提交成功', icon: 'success' }); setTimeout(function() { uni.reLaunch({ url: '/pages/index/index' }) }, 1500) }
-            else { uni.showToast({ title: '提交失败', icon: 'none' }) }
-          }
+          data: payload
+        }).then(() => {
+          uni.showToast({ title: '提交成功', icon: 'success' })
+          setTimeout(() => { uni.reLaunch({ url: '/pages/index/index' }) }, 1500)
+        }).catch(() => {
+          uni.showToast({ title: '提交失败', icon: 'none' })
         })
       }
     },
