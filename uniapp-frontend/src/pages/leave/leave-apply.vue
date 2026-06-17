@@ -30,15 +30,15 @@
 
       <view class="form-item">
         <text class="label">申请日期</text>
-        <view class="picker" @click="canEdit && (showDatePicker = true)">{{ formatDate(formData.applyDate) || '请选择日期' }}</view>
+        <view class="picker" @click="openDatePicker">{{ formatDate(formData.applyDate) || '请选择日期' }}</view>
       </view>
 
       <view class="form-item">
         <text class="label">请假时间</text>
         <view class="date-range">
-          <view class="date-picker" @click="canEdit && (showLeaveDatePicker = true)">{{ formatDate(formData.leaveDate) || '开始日期' }}</view>
+          <view class="date-picker" @click="openLeaveDatePicker">{{ formatDate(formData.leaveDate) || '开始日期' }}</view>
           <text class="date-separator">至</text>
-          <view class="date-picker" @click="canEdit && (showLeaveDateEndPicker = true)">{{ formatDate(formData.leaveDateEnd) || '结束日期' }}</view>
+          <view class="date-picker" @click="openLeaveDateEndPicker">{{ formatDate(formData.leaveDateEnd) || '结束日期' }}</view>
         </view>
       </view>
 
@@ -174,7 +174,7 @@ import { request } from '@/utils/request.js'
 export default {
   data() {
     const now = new Date()
-    const years = []; for (let i = now.getFullYear() - 1; i <= now.getFullYear() + 1; i++) years.push(i)
+    const years = []; for (let i = now.getFullYear() - 3; i <= now.getFullYear() + 3; i++) years.push(i)
     const months = []; for (let i = 1; i <= 12; i++) months.push(i)
     const days = []; for (let i = 1; i <= 31; i++) days.push(i)
     const hoursArr = []; for (let i = 0; i <= 23; i++) hoursArr.push(i.toString().padStart(2, '0'))
@@ -257,6 +257,41 @@ export default {
     }
   },
   methods: {
+
+    openDatePicker() {
+      if (!this.canEdit) return
+      const d = this.formData.applyDate ? new Date(this.formData.applyDate) : new Date()
+      const yIdx = this.years.indexOf(d.getFullYear())
+      this.dateValue = [
+        yIdx >= 0 ? yIdx : Math.floor(this.years.length / 2),
+        this.months.indexOf(d.getMonth() + 1),
+        this.days.indexOf(d.getDate())
+      ]
+      this.showDatePicker = true
+    },
+    openLeaveDatePicker() {
+      if (!this.canEdit) return
+      const d = this.formData.leaveDate ? new Date(this.formData.leaveDate) : new Date()
+      const yIdx = this.years.indexOf(d.getFullYear())
+      this.leaveDateValue = [
+        yIdx >= 0 ? yIdx : Math.floor(this.years.length / 2),
+        this.months.indexOf(d.getMonth() + 1),
+        this.days.indexOf(d.getDate())
+      ]
+      this.showLeaveDatePicker = true
+    },
+    openLeaveDateEndPicker() {
+      if (!this.canEdit) return
+      const d = this.formData.leaveDateEnd ? new Date(this.formData.leaveDateEnd) : new Date()
+      const yIdx = this.years.indexOf(d.getFullYear())
+      this.leaveDateEndValue = [
+        yIdx >= 0 ? yIdx : Math.floor(this.years.length / 2),
+        this.months.indexOf(d.getMonth() + 1),
+        this.days.indexOf(d.getDate())
+      ]
+      this.showLeaveDateEndPicker = true
+    },
+
     formatDate(date) {
       if (!date) return ''
       const d = new Date(date)
