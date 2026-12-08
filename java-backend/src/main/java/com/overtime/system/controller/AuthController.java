@@ -1,12 +1,17 @@
 package com.overtime.system.controller;
 
+import com.overtime.system.common.ApiResponse;
 import com.overtime.system.dto.LoginRequest;
 import com.overtime.system.dto.LoginResponse;
+import com.overtime.system.dto.UserDTO;
 import com.overtime.system.service.AuthService;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
+import com.overtime.system.security.SecurityUtils;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -19,19 +24,13 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
-        LoginResponse response = authService.login(request);
-        return ResponseEntity.ok(response);
+    public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        return ApiResponse.ok(authService.login(request));
     }
 
+    /** 返回当前登录用户，替代改造前只返回占位文案的空实现。 */
     @GetMapping("/me")
-    public ResponseEntity<?> getCurrentUser(@RequestHeader("Authorization") String authHeader) {
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return ResponseEntity.badRequest().body(Map.of("message", "无效的认证信息"));
-        }
-        String token = authHeader.substring(7);
-        // 从token中获取员工号
-        // 这里简化处理，实际应该解析token
-        return ResponseEntity.ok(Map.of("message", "用户信息"));
+    public ApiResponse<UserDTO> getCurrentUser() {
+        return ApiResponse.ok(authService.toDTO(SecurityUtils.currentUser()));
     }
 }

@@ -1,184 +1,243 @@
 package com.overtime.system.service;
 
-import com.overtime.system.controller.LeaveController;
+import com.overtime.system.common.BusinessException;
+import com.overtime.system.common.ErrorCode;
+import com.overtime.system.dto.ApproveRequest;
+import com.overtime.system.dto.BatchApproveRequest;
 import com.overtime.system.dto.LeaveCreateRequest;
 import com.overtime.system.dto.LeaveDTO;
+import com.overtime.system.entity.ApplicationStatus;
 import com.overtime.system.entity.LeaveApplication;
 import com.overtime.system.entity.User;
 import com.overtime.system.repository.LeaveApplicationRepository;
-import com.overtime.system.repository.UserRepository;
+import com.overtime.system.security.SecurityUtils;
+import com.overtime.system.util.TimeFormats;
+import com.overtime.system.util.WorkHoursCalculator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
+/**
+ * 调休单业务。
+ *
+ * <p>改造要点与 {@link OvertimeService} 一致：身份取自登录态、时长服务端重算、
+ * 状态流转受状态机约束、禁止自审自批。
+ */
 @Service
 public class LeaveService {
 
+    private static final String APPLICATION_TYPE = "LEAVE";
+
+    private static final String DEFAULT_LEAVE_TYPE = "OVERTIME_COMPENSATE";
+
     private final LeaveApplicationRepository leaveRepository;
-    private final UserRepository userRepository;
+    private final ApprovalService approvalService;
 
-    public LeaveService(LeaveApplicationRepository leaveRepository, UserRepository userRepository) {
+    public LeaveService(LeaveApplicationRepository leaveRepository, ApprovalService approvalService) {
         this.leaveRepository = leaveRepository;
-        this.userRepository = userRepository;
-    }
-
-    // 根据开始时间、结束时间、开始日期、结束日期计算小时数
-    private double calculateHours(LocalDate leaveDate, LocalDate leaveDateEnd, String startTime, String endTime) {
-        if (startTime == null || endTime == null || leaveDate == null) return 0;
-        try {
-            String[] s = startTime.split(":");
-            String[] e = endTime.split(":");
-            int sh = Integer.parseInt(s[0].trim());
-            int sm = Integer.parseInt(s[1].trim());
-            int eh = Integer.parseInt(e[0].trim());
-            int em = Integer.parseInt(e[1].trim());
-            LocalDate endD = leaveDateEnd != null ? leaveDateEnd : leaveDate;
-            long daysDiff = java.time.temporal.ChronoUnit.DAYS.between(leaveDate, endD) + 1;
-            double partialHours = Math.ceil((eh * 60 + em - sh * 60 - sm) / 30.0) * 0.5;
-            if (daysDiff > 1) {
-                return (daysDiff - 1) * 8 + Math.max(partialHours, 0);
-            }
-            return Math.max(partialHours, 0);
-        } catch (Exception ex) {
-            return 0;
-        }
+        this.approvalService = approvalService;
     }
 
     @Transactional
-    public LeaveDTO createLeave(LeaveCreateRequest request, String employeeNo) {
-        User applicant = userRepository.findByEmployeeNo(employeeNo)
-                .orElseThrow(() -> new RuntimeException("用户不存在"));
+    public LeaveDTO createLeave(LeaveCreateRequest request, User applicant) {
+        ApplicationStatus targetStatus = resolveSubmitStatus(request.getStatus());
 
         LeaveApplication leave = new LeaveApplication();
         leave.setApplicant(applicant);
-        leave.setApplicantName(request.getApplicantName() != null ? request.getApplicantName() : applicant.getName());
+        leave.setApplicantName(defaultIfBlank(request.getApplicantName(), applicant.getName()));
+        leave.setPosition(defaultIfBlank(request.getPosition(), applicant.getPosition()));
         leave.setContact(request.getContact());
-        leave.setLeaveType(request.getLeaveType() != null ? request.getLeaveType() : "OVERTIME_COMPENSATE");
-        leave.setLocation(request.getLocation() != null ? request.getLocation() : "广州");
-        leave.setPosition(request.getPosition() != null ? request.getPosition() : applicant.getPosition());
-        leave.setApplyDate(request.getApplyDate() != null ? request.getApplyDate() : LocalDate.now());
-        leave.setLeaveDate(request.getLeaveDate() != null ? request.getLeaveDate() : leave.getApplyDate());
-        leave.setLeaveDateEnd(request.getLeaveDateEnd() != null ? request.getLeaveDateEnd() : leave.getLeaveDate());
-        leave.setStartTime(request.getStartTime());
-        leave.setEndTime(request.getEndTime());
-        leave.setReason(request.getReason());
+        leave.setLeaveType(defaultIfBlank(request.getLeaveType(), DEFAULT_LEAVE_TYPE));
+        leave.setLocation(request.getLocation());
         leave.setWorkAgent(request.getWorkAgent());
         leave.setPhone(request.getPhone());
-        leave.setStatus(request.getStatus() != null ? request.getStatus() : "PENDING");
+        leave.setApplyDate(request.getApplyDate());
+        leave.setLeaveDate(request.getLeaveDate());
+        leave.setLeaveDateEnd(request.getLeaveDateEnd() != null ? request.getLeaveDateEnd() : request.getLeaveDate());
+        leave.setStartTime(TimeFormats.normalizeHourMinute(request.getStartTime(), "开始时间"));
+        leave.setEndTime(TimeFormats.normalizeHourMinute(request.getEndTime(), "结束时间"));
+        leave.setReason(request.getReason());
+        leave.setStatus(targetStatus);
 
-        // 核心修复：后端重新计算 hours/actualHours，避免前端传空
-        double calculatedHours = calculateHours(leave.getLeaveDate(), leave.getLeaveDateEnd(), leave.getStartTime(), leave.getEndTime());
-        if (request.getHours() != null && request.getHours() > 0) {
-            leave.setHours(request.getHours());
-        } else {
-            leave.setHours(calculatedHours);
-        }
-        if (request.getActualHours() != null && request.getActualHours() > 0) {
-            leave.setActualHours(request.getActualHours());
-        } else {
-            leave.setActualHours(calculatedHours);
-        }
-
-        leave = leaveRepository.save(leave);
-        return convertToDTO(leave);
+        applyCalculatedHours(leave);
+        return convertToDTO(leaveRepository.save(leave));
     }
 
-    public List<LeaveDTO> getMyLeaves(String employeeNo) {
-        User applicant = userRepository.findByEmployeeNo(employeeNo)
-                .orElseThrow(() -> new RuntimeException("用户不存在"));
+    @Transactional(readOnly = true)
+    public List<LeaveDTO> getMyLeaves(User applicant) {
         return leaveRepository.findByApplicantOrderByCreateTimeDesc(applicant)
-                .stream().map(this::convertToDTO).collect(Collectors.toList());
+                .stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<LeaveDTO> getPendingLeaves() {
-        return leaveRepository.findByStatusOrderByCreateTimeDesc("PENDING")
-                .stream().map(this::convertToDTO).collect(Collectors.toList());
+        return leaveRepository.findByStatusOrderByCreateTimeDesc(ApplicationStatus.PENDING)
+                .stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<LeaveDTO> getApprovedLeaves() {
-        return leaveRepository.findByStatusOrderByApproveTimeDesc("APPROVED")
-                .stream().map(this::convertToDTO).collect(Collectors.toList());
+        return leaveRepository.findByStatusOrderByApproveTimeDesc(ApplicationStatus.APPROVED)
+                .stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
     }
 
-    public LeaveDTO getLeaveById(Long id) {
-        LeaveApplication leave = leaveRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("调休申请不存在"));
+    @Transactional(readOnly = true)
+    public LeaveDTO getLeaveById(Long id, User currentUser) {
+        LeaveApplication leave = load(id);
+        assertVisible(leave, currentUser);
         return convertToDTO(leave);
     }
 
     @Transactional
-    public LeaveDTO updateLeave(Long id, LeaveCreateRequest request) {
-        LeaveApplication leave = leaveRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("调休申请不存在"));
-        if (request.getApplicantName() != null) leave.setApplicantName(request.getApplicantName());
-        if (request.getContact() != null) leave.setContact(request.getContact());
-        if (request.getLeaveType() != null) leave.setLeaveType(request.getLeaveType());
-        if (request.getLocation() != null) leave.setLocation(request.getLocation());
-        if (request.getLeaveDateEnd() != null) leave.setLeaveDateEnd(request.getLeaveDateEnd());
-        if (request.getWorkAgent() != null) leave.setWorkAgent(request.getWorkAgent());
-        if (request.getPhone() != null) leave.setPhone(request.getPhone());
-        if (request.getPosition() != null) leave.setPosition(request.getPosition());
-        if (request.getApplyDate() != null) leave.setApplyDate(request.getApplyDate());
-        if (request.getLeaveDate() != null) leave.setLeaveDate(request.getLeaveDate());
-        if (request.getStartTime() != null) leave.setStartTime(request.getStartTime());
-        if (request.getEndTime() != null) leave.setEndTime(request.getEndTime());
-        if (request.getReason() != null) leave.setReason(request.getReason());
-        if (request.getStatus() != null) leave.setStatus(request.getStatus());
+    public LeaveDTO updateLeave(Long id, LeaveCreateRequest request, User currentUser) {
+        LeaveApplication leave = loadOwnDraft(id, currentUser);
+        ApplicationStatus targetStatus = resolveSubmitStatus(request.getStatus());
 
-        // 更新时也要确保 hours/actualHours 有值
-        double calculatedHours = calculateHours(leave.getLeaveDate(), leave.getLeaveDateEnd(), leave.getStartTime(), leave.getEndTime());
-        if (request.getHours() != null && request.getHours() > 0) {
-            leave.setHours(request.getHours());
-        } else if (leave.getHours() == null) {
-            leave.setHours(calculatedHours);
-        }
-        if (request.getActualHours() != null && request.getActualHours() > 0) {
-            leave.setActualHours(request.getActualHours());
-        } else if (leave.getActualHours() == null) {
-            leave.setActualHours(calculatedHours);
-        }
+        leave.setApplicantName(defaultIfBlank(request.getApplicantName(), leave.getApplicantName()));
+        leave.setPosition(defaultIfBlank(request.getPosition(), leave.getPosition()));
+        leave.setContact(request.getContact());
+        leave.setLeaveType(defaultIfBlank(request.getLeaveType(), leave.getLeaveType()));
+        leave.setLocation(request.getLocation());
+        leave.setWorkAgent(request.getWorkAgent());
+        leave.setPhone(request.getPhone());
+        leave.setApplyDate(request.getApplyDate());
+        leave.setLeaveDate(request.getLeaveDate());
+        leave.setLeaveDateEnd(request.getLeaveDateEnd() != null ? request.getLeaveDateEnd() : request.getLeaveDate());
+        leave.setStartTime(TimeFormats.normalizeHourMinute(request.getStartTime(), "开始时间"));
+        leave.setEndTime(TimeFormats.normalizeHourMinute(request.getEndTime(), "结束时间"));
+        leave.setReason(request.getReason());
+        leave.setStatus(leave.getStatus().transitTo(targetStatus));
 
-        leave = leaveRepository.save(leave);
-        return convertToDTO(leave);
+        applyCalculatedHours(leave);
+        return convertToDTO(leaveRepository.save(leave));
     }
 
     @Transactional
-    public LeaveDTO approveLeave(Long id, LeaveController.ApproveRequest request) {
-        LeaveApplication leave = leaveRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("调休申请不存在"));
-        User approver = userRepository.findByEmployeeNo(request.getApproverEmployeeNo())
-                .orElseThrow(() -> new RuntimeException("审批人不存在"));
+    public LeaveDTO approveLeave(Long id, ApproveRequest request, User approver) {
+        ApplicationStatus decision = validateDecision(request.getStatus());
+        LeaveApplication leave = load(id);
+
+        leave.setStatus(leave.getStatus().transitTo(decision));
+        assertNotSelfApproval(leave.getApplicant(), approver);
+
         leave.setApprover(approver);
         leave.setApproverName(approver.getName());
         leave.setApproverEmployeeNo(approver.getEmployeeNo());
-        leave.setApproveTime(java.time.LocalDateTime.now());
-        leave.setStatus(request.getStatus() != null ? request.getStatus() : "APPROVED");
-        if (request.getRemark() != null) leave.setRemark(request.getRemark());
-        if (request.getSignatureData() != null) leave.setSignature(request.getSignatureData());
-        leave = leaveRepository.save(leave);
-        return convertToDTO(leave);
+        leave.setApproveTime(LocalDateTime.now());
+        if (request.getRemark() != null) {
+            leave.setRemark(request.getRemark());
+        }
+        if (request.getSignatureData() != null) {
+            leave.setSignature(request.getSignatureData());
+        }
+
+        LeaveApplication saved = leaveRepository.save(leave);
+        approvalService.record(saved.getId(), APPLICATION_TYPE, approver, decision,
+                request.getRemark(), request.getSignatureData());
+        return convertToDTO(saved);
     }
 
     @Transactional
-    public List<LeaveDTO> batchApprove(LeaveController.BatchApproveRequest request) {
-        User approver = userRepository.findByEmployeeNo(request.getApproverEmployeeNo())
-                .orElseThrow(() -> new RuntimeException("审批人不存在"));
-        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+    public List<LeaveDTO> batchApprove(BatchApproveRequest request, User approver) {
+        ApplicationStatus decision = validateDecision(request.getStatus());
         List<LeaveApplication> leaves = leaveRepository.findAllById(request.getIds());
-        for (LeaveApplication lv : leaves) {
-            lv.setApprover(approver);
-            lv.setApproverName(approver.getName());
-            lv.setApproverEmployeeNo(approver.getEmployeeNo());
-            lv.setApproveTime(now);
-            lv.setStatus(request.getStatus() != null ? request.getStatus() : "APPROVED");
-            if (request.getRemark() != null) lv.setRemark(request.getRemark());
-            if (request.getSignatureData() != null) lv.setSignature(request.getSignatureData());
+
+        if (leaves.size() != request.getIds().stream().distinct().count()) {
+            throw new BusinessException(ErrorCode.APPLICATION_NOT_FOUND, "存在已删除的申请单，请刷新后重试");
+        }
+
+        for (LeaveApplication leave : leaves) {
+            leave.getStatus().transitTo(decision);
+            assertNotSelfApproval(leave.getApplicant(), approver);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        for (LeaveApplication leave : leaves) {
+            leave.setApprover(approver);
+            leave.setApproverName(approver.getName());
+            leave.setApproverEmployeeNo(approver.getEmployeeNo());
+            leave.setApproveTime(now);
+            leave.setStatus(decision);
+            if (request.getRemark() != null) {
+                leave.setRemark(request.getRemark());
+            }
+            if (request.getSignatureData() != null) {
+                leave.setSignature(request.getSignatureData());
+            }
         }
         leaveRepository.saveAll(leaves);
+
+        for (LeaveApplication leave : leaves) {
+            approvalService.record(leave.getId(), APPLICATION_TYPE, approver, decision,
+                    request.getRemark(), request.getSignatureData());
+        }
         return leaves.stream().map(this::convertToDTO).collect(Collectors.toList());
+    }
+
+    /** 服务端统一重算 hours / actualHours，忽略客户端传值。 */
+    private void applyCalculatedHours(LeaveApplication leave) {
+        double hours = WorkHoursCalculator.leaveHours(leave.getLeaveDate(), leave.getLeaveDateEnd(),
+                leave.getStartTime(), leave.getEndTime());
+        leave.setHours(hours);
+        leave.setActualHours(hours);
+    }
+
+    private LeaveApplication load(Long id) {
+        return leaveRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.APPLICATION_NOT_FOUND));
+    }
+
+    private LeaveApplication loadOwnDraft(Long id, User currentUser) {
+        LeaveApplication leave = load(id);
+        if (!Objects.equals(leave.getApplicant().getId(), currentUser.getId())) {
+            throw new BusinessException(ErrorCode.APPLICANT_ONLY);
+        }
+        if (leave.getStatus() != ApplicationStatus.DRAFT) {
+            throw new BusinessException(ErrorCode.STATUS_TRANSITION_DENIED, "只有草稿状态的申请可以修改");
+        }
+        return leave;
+    }
+
+    private void assertVisible(LeaveApplication leave, User currentUser) {
+        boolean isOwner = Objects.equals(leave.getApplicant().getId(), currentUser.getId());
+        if (!isOwner && !SecurityUtils.isManagement(currentUser)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+    }
+
+    private ApplicationStatus validateDecision(ApplicationStatus decision) {
+        if (decision != ApplicationStatus.APPROVED && decision != ApplicationStatus.REJECTED) {
+            throw new BusinessException(ErrorCode.STATUS_TRANSITION_DENIED, "审批结论只能是通过或驳回");
+        }
+        return decision;
+    }
+
+    private ApplicationStatus resolveSubmitStatus(ApplicationStatus requested) {
+        ApplicationStatus target = requested == null ? ApplicationStatus.PENDING : requested;
+        if (!ApplicationStatus.isSubmittable(target)) {
+            throw new BusinessException(ErrorCode.STATUS_TRANSITION_DENIED, "提交时只能保存为草稿或提交审批");
+        }
+        return target;
+    }
+
+    private void assertNotSelfApproval(User applicant, User approver) {
+        if (applicant != null && Objects.equals(applicant.getId(), approver.getId())) {
+            throw new BusinessException(ErrorCode.APPROVER_NOT_ALLOWED, "不能审批自己提交的申请");
+        }
+    }
+
+    private static String defaultIfBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
     }
 
     private LeaveDTO convertToDTO(LeaveApplication leave) {
@@ -204,7 +263,7 @@ public class LeaveService {
         dto.setHours(leave.getHours());
         dto.setActualHours(leave.getActualHours());
         dto.setReason(leave.getReason());
-        dto.setStatus(leave.getStatus());
+        dto.setStatus(leave.getStatus() != null ? leave.getStatus().name() : null);
         dto.setApproverName(leave.getApproverName());
         dto.setApproverEmployeeNo(leave.getApproverEmployeeNo());
         dto.setApproveTime(leave.getApproveTime());

@@ -38,9 +38,9 @@
         <!-- 第3行：预备加班时间 -->
         <tr>
           <td class="label-cell" colspan="2">预备加班时间</td>
-          <td class="value-cell">{{ detail.startTime }}</td>
+          <td class="value-cell">{{ formatDateTime(detail.startTime) }}</td>
           <td class="label-cell">至</td>
-          <td class="value-cell">{{ detail.endTime }}</td>
+          <td class="value-cell">{{ formatDateTime(detail.endTime) }}</td>
           <td class="label-cell">共计加班</td>
           <td class="value-cell" colspan="2">{{ detail.hours }} 小时</td>
         </tr>
@@ -54,9 +54,9 @@
         <!-- 第7行：实际加班时间 -->
         <tr>
           <td class="label-cell" colspan="2">实际加班时间</td>
-          <td class="value-cell">{{ detail.startTime }}</td>
+          <td class="value-cell">{{ formatDateTime(detail.startTime) }}</td>
           <td class="label-cell">至</td>
-          <td class="value-cell">{{ detail.endTime }}</td>
+          <td class="value-cell">{{ formatDateTime(detail.endTime) }}</td>
           <td class="label-cell">共计加班</td>
           <td class="value-cell" colspan="2">{{ detail.actualHours }} 小时</td>
         </tr>
@@ -103,68 +103,39 @@
   </view>
 </template>
 
-<script>
-export default {
-  data() {
-    return {
-      detail: null
-    }
-  },
-  onLoad(options) {
-    if (options.id) {
-      this.loadDetail(options.id)
-    }
-  },
-  methods: {
-    formatDate(date) {
-      if (!date) return ''
-      const d = new Date(date)
-      return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`
-    },
-    formatDateTime(dateTime) {
-      if (!dateTime) return ''
-      const d = new Date(dateTime)
-      return `${this.formatDate(d)} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`
-    },
-    goBack() {
-      uni.navigateBack()
-    },
-    handlePrint() {
-      // H5 端直接调用浏览器打印
-      // #ifdef H5
-      window.print()
-      // #endif
-      // #ifndef H5
-      uni.showToast({
-        title: '请在电脑浏览器中打开后打印',
-        icon: 'none',
-        duration: 2000
-      })
-      // #endif
-    },
-    async loadDetail(id) {
-      try {
-        const res = await new Promise((resolve, reject) => {
-          uni.request({
-            url: '/api/overtime/' + id,
-            method: 'GET',
-            success: (r) => {
-              if (r.statusCode === 200) resolve(r.data)
-              else reject(r)
-            },
-            fail: reject
-          })
-        })
-        console.log('接口返回的 detail：', res)
-        console.log('签名字段 signature：', res.signature)
-        this.detail = res
-      } catch (e) {
-        console.error('加载失败', e)
-        uni.showToast({ title: '加载失败', icon: 'none' })
-      }
-    }
-  }
+<script setup>
+import { ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { request } from '@/utils/request.js'
+import { formatDate, formatDateTime } from '@/utils/date.js'
+
+const detail = ref(null)
+
+const goBack = () => {
+  uni.navigateBack()
 }
+
+const handlePrint = () => {
+  // #ifdef H5
+  window.print()
+  // #endif
+  // #ifndef H5
+  uni.showToast({
+    title: '请在电脑浏览器中打开后打印',
+    icon: 'none',
+    duration: 2000
+  })
+  // #endif
+}
+
+onLoad(async (options) => {
+  if (!options || !options.id) return
+  try {
+    detail.value = await request({ url: `/overtime/${options.id}`, method: 'GET' })
+  } catch (e) {
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+  }
+})
 </script>
 
 <style>

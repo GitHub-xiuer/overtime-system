@@ -50,7 +50,7 @@
           <text class="modal-close" @click="onCloseClick">×</text>
         </view>
         <view class="canvas-wrapper">
-          <div id="signCanvasWrapper" style="width:100%;height:200px;background:#fff;border:1px solid #eee;border-radius:8px;overflow:hidden;"></div>
+          <SignaturePad ref="signPadRef" canvas-id="leavePendingSignPad" :height="200" tip="" />
         </view>
         <view class="canvas-tip">签名将应用于已选的 {{ selectedIds.length }} 条记录</view>
         <view class="form-item">
@@ -67,79 +67,116 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { computed, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
 import { request } from '@/utils/request.js'
+import { formatDate, formatDateTime } from '@/utils/date.js'
+import SignaturePad from '@/components/SignaturePad.vue'
 
 const pendingList = ref([])
 const batchMode = ref(false)
 const selectedIds = ref([])
 const showSignModal = ref(false)
 const batchRemark = ref('')
-const signatureImage = ref('')
-const nativeCanvas = ref(null)
-const nativeCtx = ref(null)
-const isDrawing = ref(false)
-const hasDrawn = ref(false)
-let lastX = 0, lastY = 0
+const signPadRef = ref(null)
 
-const allSelected = computed(() => pendingList.value.length > 0 && selectedIds.value.length === pendingList.value.length)
+const allSelected = computed(
+  () => pendingList.value.length > 0 && selectedIds.value.length === pendingList.value.length
+)
 
-function formatDate(date) { if (!date) return ''; const d = new Date(date); return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}` }
-function formatDateTime(dt) { if (!dt) return ''; const d = new Date(dt); return `${formatDate(d)} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}` }
-function onItemClick(item) { if (batchMode.value) toggleSelect(item.id); else uni.navigateTo({ url: `/pages/leave/leave-approve?id=${item.id}` }) }
-function enterBatchMode() { batchMode.value = true; selectedIds.value = [] }
-function exitBatchMode() { batchMode.value = false; selectedIds.value = [] }
-function toggleSelectAll() { if (allSelected.value) selectedIds.value = []; else selectedIds.value = pendingList.value.map(i => i.id) }
-function toggleSelect(id) { const idx = selectedIds.value.indexOf(id); if (idx > -1) selectedIds.value.splice(idx, 1); else selectedIds.value.push(id) }
-function onMaskClick() { showSignModal.value = false }
-function onCloseClick() { showSignModal.value = false }
-
-function openSignModal() { showSignModal.value = true; hasDrawn.value = false; setTimeout(() => initSignCanvas(), 400) }
-
-function initSignCanvas() {
-  const wrapper = document.getElementById('signCanvasWrapper'); if (!wrapper) return
-  wrapper.innerHTML = ''; const rect = wrapper.getBoundingClientRect()
-  const canvas = document.createElement('canvas')
-  canvas.width = rect.width || 340; canvas.height = rect.height || 200
-  canvas.style.cssText = 'width:100%;height:200px;background:#fff;display:block;touch-action:none;cursor:crosshair;'
-  wrapper.appendChild(canvas); nativeCanvas.value = canvas; nativeCtx.value = canvas.getContext('2d')
-  nativeCtx.value.strokeStyle = '#333'; nativeCtx.value.lineWidth = 3; nativeCtx.value.lineCap = 'round'
-  canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); isDrawing.value = true; hasDrawn.value = true; const p = getPos(e); lastX = p.x; lastY = p.y })
-  canvas.addEventListener('pointermove', (e) => { if (!isDrawing.value) return; e.preventDefault(); const p = getPos(e); nativeCtx.value.beginPath(); nativeCtx.value.moveTo(lastX, lastY); nativeCtx.value.lineTo(p.x, p.y); nativeCtx.value.stroke(); lastX = p.x; lastY = p.y })
-  canvas.addEventListener('pointerup', () => { isDrawing.value = false })
-  canvas.addEventListener('pointerleave', () => { isDrawing.value = false })
-}
-
-function getPos(e) { const r = nativeCanvas.value.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
-function onClearClick() { if (!nativeCanvas.value) return; nativeCtx.value.fillStyle = '#fff'; nativeCtx.value.fillRect(0, 0, nativeCanvas.value.width, nativeCanvas.value.height); hasDrawn.value = false }
-
-async function onConfirmClick() {
-  if (!hasDrawn.value) { uni.showToast({ title: '请先签名', icon: 'none' }); return }
-  signatureImage.value = nativeCanvas.value.toDataURL('image/png')
-  showSignModal.value = false
-  await submitBatchApprove()
-}
-
-async function submitBatchApprove() {
+const loadData = async () => {
   try {
-    uni.showLoading({ title: '批量审批中...', mask: true })
-    const userInfo = uni.getStorageSync('userInfo') || {}
+    pendingList.value = (await request({ url: '/leave/pending', method: 'GET' })) || []
+  } catch (e) {
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+  }
+}
+
+const onItemClick = (item) => {
+  if (batchMode.value) {
+    toggleSelect(item.id)
+  } else {
+    uni.navigateTo({ url: `/pages/leave/leave-approve?id=${item.id}` })
+  }
+}
+
+const enterBatchMode = () => {
+  batchMode.value = true
+  selectedIds.value = []
+}
+
+const exitBatchMode = () => {
+  batchMode.value = false
+  selectedIds.value = []
+}
+
+const toggleSelectAll = () => {
+  selectedIds.value = allSelected.value ? [] : pendingList.value.map((item) => item.id)
+}
+
+const toggleSelect = (id) => {
+  const index = selectedIds.value.indexOf(id)
+  if (index > -1) {
+    selectedIds.value.splice(index, 1)
+  } else {
+    selectedIds.value.push(id)
+  }
+}
+
+const openSignModal = () => {
+  showSignModal.value = true
+}
+
+const onMaskClick = () => {
+  showSignModal.value = false
+}
+
+const onCloseClick = () => {
+  showSignModal.value = false
+}
+
+const onClearClick = () => {
+  signPadRef.value?.clear()
+}
+
+const submitBatchApprove = async () => {
+  const signatureData = await signPadRef.value.toDataUrl()
+
+  uni.showLoading({ title: '批量审批中...', mask: true })
+  try {
     await request({
-      url: '/leave/batch-approve', method: 'POST',
-      data: { ids: selectedIds.value, approverEmployeeNo: userInfo.employeeNo || 'EMP002', signatureData: signatureImage.value, remark: batchRemark.value }
+      url: '/leave/batch-approve',
+      method: 'POST',
+      // 审批人身份由后端从登录态获取，status 必须显式给出
+      data: {
+        ids: selectedIds.value,
+        status: 'APPROVED',
+        signatureData,
+        remark: batchRemark.value
+      }
     })
     uni.hideLoading()
     uni.showToast({ title: '批量审批成功', icon: 'success' })
+    showSignModal.value = false
     exitBatchMode()
-    await loadData()
-  } catch (e) { uni.hideLoading(); uni.showToast({ title: '审批失败', icon: 'none' }) }
+    loadData()
+  } catch (e) {
+    uni.hideLoading()
+    uni.showToast({ title: e.message || '审批失败', icon: 'none' })
+  }
 }
 
-async function loadData() {
-  try { pendingList.value = await request({ url: '/leave/pending', method: 'GET' }) || [] } catch (e) {}
+const onConfirmClick = () => {
+  if (!signPadRef.value?.hasDrawn()) {
+    uni.showToast({ title: '请先签名', icon: 'none' })
+    return
+  }
+  submitBatchApprove()
 }
 
-onMounted(() => { loadData() })
+onShow(() => {
+  loadData()
+})
 </script>
 
 <style scoped>

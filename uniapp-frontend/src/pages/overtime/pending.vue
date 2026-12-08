@@ -58,7 +58,7 @@
           <text class="modal-close" @click="onCloseClick">×</text>
         </view>
         <view class="canvas-wrapper">
-          <div id="signCanvasWrapper" style="width:100%;height:200px;background:#fff;border:1px solid #eee;border-radius:8px;overflow:hidden;"></div>
+          <SignaturePad ref="signPadRef" canvas-id="pendingSignPad" :height="200" tip="" />
         </view>
         <view class="canvas-tip">签名将应用于已选的 {{ selectedIds.length }} 条记录</view>
         <view class="form-item">
@@ -74,128 +74,153 @@
   </view>
 </template>
 
-<script>
-export default {
-  data() {
-    return { pendingList: [], batchMode: false, selectedIds: [], showSignModal: false, batchRemark: '', signatureImage: '', nativeCanvas: null, nativeCtx: null, isDrawing: false, hasDrawn: false, lastX: 0, lastY: 0 }
-  },
-  computed: { allSelected() { return this.pendingList.length > 0 && this.selectedIds.length === this.pendingList.length } },
-  mounted() { this.loadData() },
-  methods: {
-    getOvertimeTypeLabel(type) { const m = { WORKDAY: '工作日加班', WEEKEND: '周末加班', HOLIDAY: '法定节假日' }; return m[type] || '加班' },
-    formatDate(date) { if (!date) return ''; const d = new Date(date); return `${d.getFullYear()}-${(d.getMonth()+1).toString().padStart(2,'0')}-${d.getDate().toString().padStart(2,'0')}` },
-    formatDateTime(dt) { if (!dt) return ''; const d = new Date(dt); return `${this.formatDate(d)} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}` },
+<script setup>
+import { computed, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { request } from '@/utils/request.js'
+import { formatDate, formatDateTime } from '@/utils/date.js'
+import SignaturePad from '@/components/SignaturePad.vue'
 
-    onItemClick(item) {
-      if (this.batchMode) { this.toggleSelect(item._type + '-' + item.id); return }
-      if (item._type === 'overtime') uni.navigateTo({ url: `/pages/overtime/approve?id=${item.id}` })
-      else uni.navigateTo({ url: `/pages/leave/leave-approve?id=${item.id}` })
-    },
+const OVERTIME_TYPE_LABELS = {
+  WORKDAY: '工作日加班',
+  WEEKEND: '周末加班',
+  HOLIDAY: '法定节假日'
+}
 
-    enterBatchMode() { this.batchMode = true; this.selectedIds = [] },
-    exitBatchMode() { this.batchMode = false; this.selectedIds = [] },
-    toggleSelectAll() { if (this.allSelected) this.selectedIds = []; else this.selectedIds = this.pendingList.map(i => i._type + '-' + i.id) },
-    toggleSelect(key) { const idx = this.selectedIds.indexOf(key); if (idx > -1) this.selectedIds.splice(idx, 1); else this.selectedIds.push(key) },
+const pendingList = ref([])
+const batchMode = ref(false)
+const selectedIds = ref([])
+const showSignModal = ref(false)
+const batchRemark = ref('')
+const signPadRef = ref(null)
 
-    openSignModal() { this.showSignModal = true; this.hasDrawn = false; const self = this; setTimeout(() => self.initSignCanvas(), 400) },
-    onMaskClick() { this.showSignModal = false },
-    onCloseClick() { this.showSignModal = false },
+const allSelected = computed(
+  () => pendingList.value.length > 0 && selectedIds.value.length === pendingList.value.length
+)
 
-    initSignCanvas() {
-      const wrapper = document.getElementById('signCanvasWrapper'); if (!wrapper) return
-      wrapper.innerHTML = ''; const rect = wrapper.getBoundingClientRect()
-      const canvas = document.createElement('canvas'); canvas.width = rect.width || 340; canvas.height = rect.height || 200
-      canvas.style.cssText = 'width:100%;height:200px;background:#ffffff;display:block;touch-action:none;cursor:crosshair;box-sizing:border-box;'
-      wrapper.appendChild(canvas); this.nativeCanvas = canvas; this.nativeCtx = canvas.getContext('2d')
-      this.nativeCtx.strokeStyle = '#333'; this.nativeCtx.lineWidth = 3; this.nativeCtx.lineCap = 'round'; this.nativeCtx.lineJoin = 'round'
-      const self = this
-      canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); self.isDrawing = true; self.hasDrawn = true; const p = self.getCanvasPos(e); self.lastX = p.x; self.lastY = p.y })
-      canvas.addEventListener('pointermove', (e) => { if (!self.isDrawing || !self.nativeCtx) return; e.preventDefault(); const p = self.getCanvasPos(e); self.nativeCtx.beginPath(); self.nativeCtx.moveTo(self.lastX, self.lastY); self.nativeCtx.lineTo(p.x, p.y); self.nativeCtx.stroke(); self.lastX = p.x; self.lastY = p.y })
-      canvas.addEventListener('pointerup', () => { self.isDrawing = false })
-      canvas.addEventListener('pointerleave', () => { self.isDrawing = false })
-    },
-    getCanvasPos(e) { const r = this.nativeCanvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } },
-    onClearClick() { if (!this.nativeCanvas || !this.nativeCtx) return; this.nativeCtx.fillStyle = '#fff'; this.nativeCtx.fillRect(0, 0, this.nativeCanvas.width, this.nativeCanvas.height); this.hasDrawn = false },
+const getOvertimeTypeLabel = (type) => OVERTIME_TYPE_LABELS[type] || '加班'
 
-    onConfirmClick() {
-      if (!this.hasDrawn || !this.nativeCanvas) { uni.showToast({ title: '请先签名', icon: 'none' }); return }
-      this.signatureImage = this.nativeCanvas.toDataURL('image/png')
-      this.showSignModal = false
-      this.submitBatchApprove()
-    },
+const itemKey = (item) => `${item._type}-${item.id}`
 
-    submitBatchApprove() {
-      uni.showLoading({ title: '批量审批中...', mask: true })
-      const self = this; const userInfo = uni.getStorageSync('userInfo') || {}
-      const approverEmployeeNo = userInfo.employeeNo || 'EMP002'
+const loadData = async () => {
+  // 单个接口失败不影响另一类单据展示
+  const [overtimeList, leaveList] = await Promise.all([
+    request({ url: '/overtime/pending', method: 'GET' }).catch(() => []),
+    request({ url: '/leave/pending', method: 'GET' }).catch(() => [])
+  ])
 
-      // 按类型拆分选中条目
-      const overtimeIds = []; const leaveIds = []
-      this.selectedIds.forEach(key => {
-        const [type, idStr] = key.split('-')
-        const id = parseInt(idStr)
-        if (type === 'overtime') overtimeIds.push(id)
-        else leaveIds.push(id)
-      })
+  const merged = [
+    ...(overtimeList || []).map((item) => ({ ...item, _type: 'overtime' })),
+    ...(leaveList || []).map((item) => ({ ...item, _type: 'leave' }))
+  ]
+  merged.sort(
+    (a, b) => new Date(b.createTime || b.applyDate || 0) - new Date(a.createTime || a.applyDate || 0)
+  )
+  pendingList.value = merged
+}
 
-      const promises = []
-      if (overtimeIds.length > 0) {
-        promises.push(new Promise((resolve, reject) => {
-          uni.request({
-            url: '/api/overtime/batch-approve', method: 'POST',
-            data: { ids: overtimeIds, approverEmployeeNo, signatureData: self.signatureImage, remark: self.batchRemark },
-            success: r => r.statusCode === 200 ? resolve() : reject(r),
-            fail: reject
-          })
-        }))
-      }
-      if (leaveIds.length > 0) {
-        promises.push(new Promise((resolve, reject) => {
-          uni.request({
-            url: '/api/leave/batch-approve', method: 'POST',
-            data: { ids: leaveIds, approverEmployeeNo, signatureData: self.signatureImage, remark: self.batchRemark },
-            success: r => r.statusCode === 200 ? resolve() : reject(r),
-            fail: reject
-          })
-        }))
-      }
-
-      Promise.all(promises).then(() => {
-        uni.hideLoading()
-        uni.showToast({ title: '批量审批成功', icon: 'success' })
-        self.exitBatchMode()
-        self.loadData()
-      }).catch(() => {
-        uni.hideLoading()
-        uni.showToast({ title: '审批失败', icon: 'none' })
-      })
-    },
-
-    loadData() {
-      const self = this
-      let overtimeDone = false, leaveDone = false
-      const merged = []
-
-      function tryFinish() {
-        if (overtimeDone && leaveDone) {
-          merged.sort((a, b) => new Date(b.createTime || b.applyDate || 0) - new Date(a.createTime || a.applyDate || 0))
-          self.pendingList = merged
-        }
-      }
-
-      uni.request({
-        url: '/api/overtime/pending', method: 'GET',
-        success(r) { if (r.statusCode === 200) (r.data || []).forEach(i => merged.push({ ...i, _type: 'overtime' })); overtimeDone = true; tryFinish() },
-        fail() { overtimeDone = true; tryFinish() }
-      })
-      uni.request({
-        url: '/api/leave/pending', method: 'GET',
-        success(r) { if (r.statusCode === 200) (r.data || []).forEach(i => merged.push({ ...i, _type: 'leave' })); leaveDone = true; tryFinish() },
-        fail() { leaveDone = true; tryFinish() }
-      })
-    }
+const onItemClick = (item) => {
+  if (batchMode.value) {
+    toggleSelect(itemKey(item))
+    return
+  }
+  if (item._type === 'overtime') {
+    uni.navigateTo({ url: `/pages/overtime/approve?id=${item.id}` })
+  } else {
+    uni.navigateTo({ url: `/pages/leave/leave-approve?id=${item.id}` })
   }
 }
+
+const enterBatchMode = () => {
+  batchMode.value = true
+  selectedIds.value = []
+}
+
+const exitBatchMode = () => {
+  batchMode.value = false
+  selectedIds.value = []
+}
+
+const toggleSelectAll = () => {
+  selectedIds.value = allSelected.value ? [] : pendingList.value.map(itemKey)
+}
+
+const toggleSelect = (key) => {
+  const index = selectedIds.value.indexOf(key)
+  if (index > -1) {
+    selectedIds.value.splice(index, 1)
+  } else {
+    selectedIds.value.push(key)
+  }
+}
+
+const openSignModal = () => {
+  showSignModal.value = true
+}
+
+const closeSignModal = () => {
+  showSignModal.value = false
+}
+
+const onClearClick = () => {
+  signPadRef.value?.clear()
+}
+
+const submitBatchApprove = async () => {
+  const signatureData = await signPadRef.value.toDataUrl()
+
+  const overtimeIds = []
+  const leaveIds = []
+  selectedIds.value.forEach((key) => {
+    const [type, idText] = key.split('-')
+    const id = Number(idText)
+    if (type === 'overtime') {
+      overtimeIds.push(id)
+    } else {
+      leaveIds.push(id)
+    }
+  })
+
+  const payload = (ids) => ({
+    ids,
+    status: 'APPROVED',
+    signatureData,
+    remark: batchRemark.value
+  })
+
+  uni.showLoading({ title: '批量审批中...', mask: true })
+  try {
+    const jobs = []
+    if (overtimeIds.length > 0) {
+      jobs.push(request({ url: '/overtime/batch-approve', method: 'POST', data: payload(overtimeIds) }))
+    }
+    if (leaveIds.length > 0) {
+      jobs.push(request({ url: '/leave/batch-approve', method: 'POST', data: payload(leaveIds) }))
+    }
+    await Promise.all(jobs)
+
+    uni.hideLoading()
+    uni.showToast({ title: '批量审批成功', icon: 'success' })
+    closeSignModal()
+    exitBatchMode()
+    loadData()
+  } catch (e) {
+    uni.hideLoading()
+    uni.showToast({ title: e.message || '审批失败', icon: 'none' })
+  }
+}
+
+const onConfirmClick = () => {
+  if (!signPadRef.value?.hasDrawn()) {
+    uni.showToast({ title: '请先签名', icon: 'none' })
+    return
+  }
+  submitBatchApprove()
+}
+
+onShow(() => {
+  loadData()
+})
 </script>
 
 <style scoped>

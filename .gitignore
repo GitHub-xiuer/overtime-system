@@ -18,3 +18,12 @@ uniapp-frontend/unpackage/
 
 # OS
 Thumbs.db
+
+# 工具与助手本地数据
+.workbuddy/
+
+# 本地环境配置：含数据库口令与 JWT 密钥，禁止入库
+java-backend/src/main/resources/application-dev.yml
+java-backend/src/main/resources/application-local.yml
+.env
+.env.local

@@ -25,7 +25,7 @@
           <view class="approved-badge">已审批</view>
           <view class="info-row" v-if="detail.approverName"><text class="label">审批人</text><text class="value">{{ detail.approverName }}</text></view>
           <view class="info-row" v-if="detail.approveTime"><text class="label">审批时间</text><text class="value">{{ formatDateTime(detail.approveTime) }}</text></view>
-          <view class="info-row" v-if="detail.approvalRemark"><text class="label">审批意见</text><text class="value">{{ detail.approvalRemark }}</text></view>
+          <view class="info-row" v-if="detail.remark"><text class="label">审批意见</text><text class="value">{{ detail.remark }}</text></view>
           <view class="signature-display" v-if="detail.signature || detail.signatureData">
             <text class="signature-label">审批签名</text>
             <image :src="detail.signature || detail.signatureData" class="signature-img" mode="widthFix" />
@@ -37,7 +37,7 @@
           <view class="rejected-badge">已拒绝</view>
           <view class="info-row" v-if="detail.approverName"><text class="label">审批人</text><text class="value">{{ detail.approverName }}</text></view>
           <view class="info-row" v-if="detail.approveTime"><text class="label">审批时间</text><text class="value">{{ formatDateTime(detail.approveTime) }}</text></view>
-          <view class="info-row" v-if="detail.approvalRemark"><text class="label">拒绝原因</text><text class="value reject-reason">{{ detail.approvalRemark }}</text></view>
+          <view class="info-row" v-if="detail.remark"><text class="label">拒绝原因</text><text class="value reject-reason">{{ detail.remark }}</text></view>
         </view>
 
         <view class="approval-section" v-if="detail.status === 'PENDING'">
@@ -54,59 +54,34 @@
   </view>
 </template>
 
-<script>
-export default {
-  data() {
-    return { detail: null }
-  },
-  mounted() {
-    const self = this
-    setTimeout(function() {
-      const pages = getCurrentPages()
-      const currentPage = pages[pages.length - 1]
-      if (currentPage && currentPage.options && currentPage.options.id) {
-        self.loadDetail(currentPage.options.id)
-      }
-    }, 100)
-  },
-  methods: {
-    getTypeLabel(type) {
-      const map = { WORKDAY: '工作日加班', WEEKEND: '周末加班', HOLIDAY: '法定节假日' }
-      return map[type] || type
-    },
-    getStatusLabel(status) {
-      const map = { DRAFT: '草稿', PENDING: '待审批', APPROVED: '已通过', REJECTED: '已拒绝' }
-      return map[status] || status
-    },
-    formatDate(date) {
-      if (!date) return ''
-      const d = new Date(date)
-      return d.getFullYear() + '-' + (d.getMonth() + 1).toString().padStart(2, '0') + '-' + d.getDate().toString().padStart(2, '0')
-    },
-    formatDateTime(dt) {
-      if (!dt) return ''
-      const d = new Date(dt)
-      return this.formatDate(d) + ' ' + d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0')
-    },
-    loadDetail(id) {
-      const self = this
-      uni.request({
-        url: '/api/overtime/' + id,
-        method: 'GET',
-        success: function(res) {
-          if (res.statusCode === 200) { self.detail = res.data }
-          else { uni.showToast({ title: '加载失败', icon: 'none' }) }
-        },
-        fail: function() { uni.showToast({ title: '加载失败', icon: 'none' }) }
-      })
-    },
-    goToPrint() {
-      if (!this.detail) return
-      uni.navigateTo({ url: '/pages/overtime/print?id=' + this.detail.id })
-    },
-    goBack() { uni.navigateBack() }
-  }
+<script setup>
+import { ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { request } from '@/utils/request.js'
+import { formatDate, formatDateTime } from '@/utils/date.js'
+import { getOvertimeTypeLabel, getStatusLabel } from '@/constants/application.js'
+
+const detail = ref(null)
+
+const getTypeLabel = (type) => getOvertimeTypeLabel(type)
+
+const goToPrint = () => {
+  if (!detail.value) return
+  uni.navigateTo({ url: `/pages/overtime/print?id=${detail.value.id}` })
 }
+
+const goBack = () => {
+  uni.navigateBack()
+}
+
+onLoad(async (options) => {
+  if (!options || !options.id) return
+  try {
+    detail.value = await request({ url: `/overtime/${options.id}`, method: 'GET' })
+  } catch (e) {
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+  }
+})
 </script>
 
 <style scoped>

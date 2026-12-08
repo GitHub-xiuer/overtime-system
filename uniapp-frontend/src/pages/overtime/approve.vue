@@ -60,7 +60,8 @@
           </view>
 
           <view class="button-group">
-            <button class="submit-btn" @click="handleApprove">完成审批</button>
+            <button class="submit-btn" @click="handleApprove">通过审批</button>
+            <button class="reject-btn" @click="handleReject">驳回申请</button>
           </view>
         </view>
 
@@ -97,7 +98,7 @@
 
         <!-- 只放一个纯容器，不绑定任何事件 -->
         <view class="canvas-wrapper">
-          <div id="signCanvasWrapper" style="width:100%;height:200px;background:#fff;border:1px solid #eee;border-radius:8px;overflow:hidden;"></div>
+          <SignaturePad ref="signPadRef" canvas-id="overtimeApproveSignPad" :height="200" tip="" />
         </view>
 
         <view class="canvas-tip">👆 用手指或鼠标签名</view>
@@ -111,236 +112,110 @@
   </view>
 </template>
 
-<script>
-export default {
-  data() {
-    return {
-      detail: null,
-      approveRemark: '',
-      signatureImage: '',
-      showSignModal: false,
-      nativeCanvas: null,
-      nativeCtx: null,
-      isDrawing: false,
-      hasDrawn: false,
-      lastX: 0,
-      lastY: 0
-    }
-  },
-  mounted() {
-    const self = this
-    setTimeout(function() {
-      const pages = getCurrentPages()
-      const currentPage = pages[pages.length - 1]
-      if (currentPage && currentPage.options) {
-        const id = currentPage.options.id
-        if (id) {
-          self.loadDetail(id)
-        }
-      }
-    }, 100)
-  },
-  methods: {
-    getTypeLabel(type) {
-      const typeMap = {
-        WORKDAY: '工作日加班',
-        WEEKEND: '周末加班',
-        HOLIDAY: '法定节假日'
-      }
-      return typeMap[type] || type
-    },
-    formatDate(date) {
-      if (!date) return ''
-      const d = new Date(date)
-      const y = d.getFullYear()
-      const m = (d.getMonth() + 1).toString().padStart(2, '0')
-      const dd = d.getDate().toString().padStart(2, '0')
-      return y + '-' + m + '-' + dd
-    },
-    formatDateTime(dateTime) {
-      if (!dateTime) return ''
-      const d = new Date(dateTime)
-      const h = d.getHours().toString().padStart(2, '0')
-      const mi = d.getMinutes().toString().padStart(2, '0')
-      return this.formatDate(d) + ' ' + h + ':' + mi
-    },
+<script setup>
+import { ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { request } from '@/utils/request.js'
+import { formatDate, formatDateTime } from '@/utils/date.js'
+import SignaturePad from '@/components/SignaturePad.vue'
 
-    // ========== 签名功能 ==========
-    // 打开签名
-    openSignModal() {
-      this.showSignModal = true
-      this.hasDrawn = false
-      const self = this
-      setTimeout(function() {
-        self.initSignCanvas()
-      }, 400)
-    },
+const OVERTIME_TYPE_LABELS = {
+  WORKDAY: '工作日加班',
+  WEEKEND: '周末加班',
+  HOLIDAY: '法定节假日'
+}
 
-    // 关闭
-    onMaskClick() {
-      this.showSignModal = false
-    },
-    onCloseClick() {
-      this.showSignModal = false
-    },
+const detail = ref(null)
+const approveRemark = ref('')
+const signatureImage = ref('')
+const showSignModal = ref(false)
+const signPadRef = ref(null)
 
-    // 核心：初始化原生 canvas
-    initSignCanvas() {
-      // 用原生 DOM API 获取容器
-      const wrapper = document.getElementById('signCanvasWrapper')
-      if (!wrapper) {
-        console.log('没找到 signCanvasWrapper')
-        return
-      }
-      // 清空
-      wrapper.innerHTML = ''
+const getTypeLabel = (type) => OVERTIME_TYPE_LABELS[type] || type
 
-      // 获取容器实际尺寸
-      const rect = wrapper.getBoundingClientRect()
-      const width = rect.width || 340
-      const height = rect.height || 200
-
-      // 直接创建真实的 HTML canvas
-      const canvas = document.createElement('canvas')
-      canvas.width = width
-      canvas.height = height
-      canvas.style.width = width + 'px'
-      canvas.style.height = height + 'px'
-      canvas.style.background = '#ffffff'
-      canvas.style.display = 'block'
-      canvas.style.touchAction = 'none'
-      canvas.style.cursor = 'crosshair'
-      canvas.style.boxSizing = 'border-box'
-
-      wrapper.appendChild(canvas)
-
-      this.nativeCanvas = canvas
-      this.nativeCtx = canvas.getContext('2d')
-
-      // 设置画笔
-      this.nativeCtx.strokeStyle = '#333333'
-      this.nativeCtx.lineWidth = 3
-      this.nativeCtx.lineCap = 'round'
-      this.nativeCtx.lineJoin = 'round'
-
-      // 绑定原生 pointer 事件
-      const self = this
-      canvas.addEventListener('pointerdown', function(e) {
-        e.preventDefault()
-        self.isDrawing = true
-        self.hasDrawn = true
-        const pos = self.getCanvasPos(e)
-        self.lastX = pos.x
-        self.lastY = pos.y
-      })
-      canvas.addEventListener('pointermove', function(e) {
-        if (!self.isDrawing || !self.nativeCtx) return
-        e.preventDefault()
-        const pos = self.getCanvasPos(e)
-        const ctx = self.nativeCtx
-        ctx.beginPath()
-        ctx.moveTo(self.lastX, self.lastY)
-        ctx.lineTo(pos.x, pos.y)
-        ctx.stroke()
-        self.lastX = pos.x
-        self.lastY = pos.y
-      })
-      canvas.addEventListener('pointerup', function(e) {
-        self.isDrawing = false
-      })
-      canvas.addEventListener('pointerleave', function(e) {
-        self.isDrawing = false
-      })
-    },
-
-    getCanvasPos(e) {
-      const rect = this.nativeCanvas.getBoundingClientRect()
-      return {
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top
-      }
-    },
-
-    // 清除
-    onClearClick() {
-      if (!this.nativeCanvas || !this.nativeCtx) return
-      const c = this.nativeCanvas
-      const ctx = this.nativeCtx
-      ctx.fillStyle = '#ffffff'
-      ctx.fillRect(0, 0, c.width, c.height)
-      this.hasDrawn = false
-    },
-
-    // 确定签名
-    onConfirmClick() {
-      if (!this.hasDrawn || !this.nativeCanvas) {
-        uni.showToast({ title: '请先签名', icon: 'none' })
-        return
-      }
-      const dataUrl = this.nativeCanvas.toDataURL('image/png')
-      this.signatureImage = dataUrl
-      this.showSignModal = false
-    },
-
-    // ========== 提交审批 ==========
-    handleApprove() {
-      if (!this.signatureImage) {
-        uni.showToast({ title: '请先签名', icon: 'none' })
-        return
-      }
-      uni.showLoading({ title: '提交中...' })
-      const self = this
-      const userInfo = uni.getStorageSync('userInfo') || {}
-      const approverEmployeeNo = userInfo.employeeNo || 'EMP002'
-
-      // 用 uni.request 直接调用，URL 走相对路径通过 Vite 代理转发
-      uni.request({
-        url: '/api/overtime/' + this.detail.id + '/approve',
-        method: 'POST',
-        data: {
-          approverEmployeeNo: approverEmployeeNo,
-          signatureData: this.signatureImage,
-          remark: this.approveRemark
-        },
-        success: function(res) {
-          uni.hideLoading()
-          if (res.statusCode === 200 || res.statusCode === 201) {
-            uni.showToast({ title: '审批成功', icon: 'success' })
-            setTimeout(function() {
-              uni.navigateBack()
-            }, 1500)
-          } else {
-            uni.showToast({ title: '审批失败', icon: 'none' })
-          }
-        },
-        fail: function(err) {
-          uni.hideLoading()
-          console.error('审批失败', err)
-          uni.showToast({ title: '审批失败', icon: 'none' })
-        }
-      })
-    },
-
-    // ========== 加载详情 ==========
-    loadDetail(id) {
-      const self = this
-      uni.request({
-        url: '/api/overtime/' + id,
-        method: 'GET',
-        success: function(res) {
-          if (res.statusCode === 200) {
-            self.detail = res.data
-          } else {
-            uni.showToast({ title: '加载失败', icon: 'none' })
-          }
-        },
-        fail: function() {
-          uni.showToast({ title: '加载失败', icon: 'none' })
-        }
-      })
-    }
+const loadDetail = async (id) => {
+  try {
+    detail.value = await request({ url: `/overtime/${id}`, method: 'GET' })
+  } catch (e) {
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
   }
 }
+
+const openSignModal = () => {
+  showSignModal.value = true
+}
+
+const onMaskClick = () => {
+  showSignModal.value = false
+}
+
+const onCloseClick = () => {
+  showSignModal.value = false
+}
+
+const onClearClick = () => {
+  signPadRef.value?.clear()
+}
+
+const onConfirmClick = async () => {
+  if (!signPadRef.value?.hasDrawn()) {
+    uni.showToast({ title: '请先签名', icon: 'none' })
+    return
+  }
+  signatureImage.value = await signPadRef.value.toDataUrl()
+  showSignModal.value = false
+}
+
+/** 审批人身份由后端从登录态获取，前端不再上传员工号 */
+const submitDecision = async (status) => {
+  if (!signatureImage.value) {
+    uni.showToast({ title: '请先签名', icon: 'none' })
+    return
+  }
+
+  uni.showLoading({ title: '提交中...' })
+  try {
+    await request({
+      url: `/overtime/${detail.value.id}/approve`,
+      method: 'POST',
+      data: {
+        status,
+        remark: approveRemark.value,
+        signatureData: signatureImage.value
+      }
+    })
+    uni.hideLoading()
+    uni.showToast({ title: status === 'APPROVED' ? '审批已通过' : '已驳回', icon: 'success' })
+    setTimeout(() => {
+      uni.navigateBack()
+    }, 1200)
+  } catch (e) {
+    uni.hideLoading()
+    uni.showToast({ title: e.message || '审批失败', icon: 'none' })
+  }
+}
+
+const handleApprove = () => {
+  submitDecision('APPROVED')
+}
+
+const handleReject = () => {
+  uni.showModal({
+    title: '确认驳回',
+    content: '驳回后申请人需重新提交，确定驳回吗？',
+    success: (res) => {
+      if (res.confirm) {
+        submitDecision('REJECTED')
+      }
+    }
+  })
+}
+
+onLoad((options) => {
+  if (options && options.id) {
+    loadDetail(options.id)
+  }
+})
 </script>
 
 <style scoped>
@@ -493,6 +368,24 @@ export default {
 
 .button-group {
   margin-top: 30rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.reject-btn {
+  width: 100%;
+  height: 88rpx;
+  background: #fff1f0;
+  color: #f5222d;
+  border: none;
+  border-radius: 12rpx;
+  font-size: 32rpx;
+  font-weight: bold;
+}
+
+.reject-btn::after {
+  border: none;
 }
 
 .submit-btn {

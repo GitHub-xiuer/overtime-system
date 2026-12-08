@@ -44,7 +44,7 @@
         </tr>
         <tr>
           <td colspan="5" style="border:1px solid #000;padding:5px 10px;vertical-align:middle;line-height:1.8;">
-            <span style="display:inline-block;padding:2px 12px 2px 0;font-size:11pt;white-space:nowrap;">☑调休（调休地点 {{ detail.location || '广州' }} ，还剩余____天调休）</span>
+            <span style="display:inline-block;padding:2px 12px 2px 0;font-size:11pt;white-space:nowrap;">☑调休（调休地点 {{ detail.location || defaultLocation }} ，还剩余____天调休）</span>
             <span style="display:inline-block;padding:2px 12px 2px 0;font-size:11pt;white-space:nowrap;">☐其他(请注明):</span>
           </td>
         </tr>
@@ -122,121 +122,89 @@
   </view>
 </template>
 
-<script>
-export default {
-  data() {
-    return { detail: null }
-  },
-  mounted() {
-    const self = this
-    setTimeout(function() {
-      const pages = getCurrentPages()
-      const currentPage = pages[pages.length - 1]
-      if (currentPage && currentPage.options && currentPage.options.id) {
-        self.loadDetail(currentPage.options.id)
-      }
-    }, 100)
-  },
-  computed: {
-    applyDateObj() { return this.toDate(this.detail && this.detail.applyDate) },
-    applyYear() { return this.applyDateObj ? this.applyDateObj.getFullYear() : '' },
-    applyMonth() { return this.applyDateObj ? this.applyDateObj.getMonth() + 1 : '' },
-    applyDay() { return this.applyDateObj ? this.applyDateObj.getDate() : '' },
+<script setup>
+import { computed, ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { request } from '@/utils/request.js'
+import { parseDate } from '@/utils/date.js'
+import { calcLeaveHours, formatDuration } from '@/utils/work-hours.js'
+import { DEFAULT_LOCATION } from '@/constants/application.js'
 
-    leaveStartObj() { return this.toDate(this.detail && this.detail.leaveDate) },
-    leaveStartYear() { return this.leaveStartObj ? this.leaveStartObj.getFullYear() : '' },
-    leaveStartMonth() { return this.leaveStartObj ? this.leaveStartObj.getMonth() + 1 : '' },
-    leaveStartDay() { return this.leaveStartObj ? this.leaveStartObj.getDate() : '' },
+const detail = ref(null)
+const defaultLocation = DEFAULT_LOCATION
 
-    leaveEndObj() { return this.toDate(this.detail && (this.detail.leaveDateEnd || this.detail.leaveDate)) },
-    leaveEndYear() { return this.leaveEndObj ? this.leaveEndObj.getFullYear() : '' },
-    leaveEndMonth() { return this.leaveEndObj ? this.leaveEndObj.getMonth() + 1 : '' },
-    leaveEndDay() { return this.leaveEndObj ? this.leaveEndObj.getDate() : '' },
+const applyDateObj = computed(() => parseDate(detail.value && detail.value.applyDate))
+const applyYear = computed(() => (applyDateObj.value ? applyDateObj.value.getFullYear() : ''))
+const applyMonth = computed(() => (applyDateObj.value ? applyDateObj.value.getMonth() + 1 : ''))
+const applyDay = computed(() => (applyDateObj.value ? applyDateObj.value.getDate() : ''))
 
-    startTimeParts() {
-      if (!this.detail || !this.detail.startTime) return { h: 8, m: 0 }
-      const parts = this.detail.startTime.split(':')
-      return { h: parseInt(parts[0], 10), m: parseInt(parts[1], 10) }
-    },
-    startTimeAMPM() { return this.startTimeParts.h < 12 ? '上午' : '下午' },
-    startTimeHour() {
-      const h = this.startTimeParts.h
-      return h > 12 ? h - 12 : (h === 0 ? 12 : h)
-    },
-    startTimeMinute() {
-      const m = this.startTimeParts.m
-      return m < 10 ? '0' + m : m
-    },
+const leaveStartObj = computed(() => parseDate(detail.value && detail.value.leaveDate))
+const leaveStartYear = computed(() => (leaveStartObj.value ? leaveStartObj.value.getFullYear() : ''))
+const leaveStartMonth = computed(() => (leaveStartObj.value ? leaveStartObj.value.getMonth() + 1 : ''))
+const leaveStartDay = computed(() => (leaveStartObj.value ? leaveStartObj.value.getDate() : ''))
 
-    endTimeParts() {
-      if (!this.detail || !this.detail.endTime) return { h: 17, m: 0 }
-      const parts = this.detail.endTime.split(':')
-      return { h: parseInt(parts[0], 10), m: parseInt(parts[1], 10) }
-    },
-    endTimeAMPM() { return this.endTimeParts.h < 12 ? '上午' : '下午' },
-    endTimeHour() {
-      const h = this.endTimeParts.h
-      return h > 12 ? h - 12 : (h === 0 ? 12 : h)
-    },
-    endTimeMinute() {
-      const m = this.endTimeParts.m
-      return m < 10 ? '0' + m : m
-    },
+const leaveEndObj = computed(() =>
+  parseDate(detail.value && (detail.value.leaveDateEnd || detail.value.leaveDate))
+)
+const leaveEndYear = computed(() => (leaveEndObj.value ? leaveEndObj.value.getFullYear() : ''))
+const leaveEndMonth = computed(() => (leaveEndObj.value ? leaveEndObj.value.getMonth() + 1 : ''))
+const leaveEndDay = computed(() => (leaveEndObj.value ? leaveEndObj.value.getDate() : ''))
 
-    durationText() {
-      if (!this.detail || !this.detail.leaveDate || !this.detail.startTime || !this.detail.endTime) return ''
-      const startDate = new Date(this.detail.leaveDate)
-      const endDate = new Date(this.detail.leaveDateEnd || this.detail.leaveDate)
-      const [sh, sm] = this.detail.startTime.split(':').map(Number)
-      const [eh, em] = this.detail.endTime.split(':').map(Number)
-      const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1
-      if (daysDiff > 1) {
-        const fullDays = daysDiff - 1
-        const hours = Math.ceil((eh * 60 + em - sh * 60 - sm) / 30) * 0.5
-        if (hours <= 0) return fullDays + '日'
-        return fullDays + '日 ' + Math.max(hours, 0).toFixed(1) + '小时'
-      }
-      const hours = Math.ceil((eh * 60 + em - sh * 60 - sm) / 30) * 0.5
-      if (hours >= 8) return '1日'
-      if (hours <= 0) return ''
-      return hours.toFixed(1) + '小时'
-    }
-  },
-  methods: {
-    toDate(date) {
-      if (!date) return null
-      const d = new Date(date)
-      if (isNaN(d.getTime())) return null
-      return d
-    },
-    formatDateFull(dt) {
-      if (!dt) return ''
-      const d = new Date(dt)
-      const y = d.getFullYear()
-      const m = (d.getMonth() + 1).toString().padStart(2, '0')
-      const day = d.getDate().toString().padStart(2, '0')
-      const h = d.getHours().toString().padStart(2, '0')
-      const min = d.getMinutes().toString().padStart(2, '0')
-      return `${y}-${m}-${day} ${h}:${min}`
-    },
-    loadDetail(id) {
-      const self = this
-      uni.request({
-        url: '/api/leave/' + id,
-        method: 'GET',
-        success: function(res) {
-          if (res.statusCode === 200) { self.detail = res.data }
-          else { uni.showToast({ title: '加载失败', icon: 'none' }) }
-        },
-        fail: function() { uni.showToast({ title: '加载失败', icon: 'none' }) }
-      })
-    },
-    handlePrint() {
-      setTimeout(function() { if (typeof window !== 'undefined') window.print() }, 300)
-    },
-    goBack() { uni.navigateBack() }
-  }
+const parseParts = (text, fallbackHour) => {
+  if (!text) return { h: fallbackHour, m: 0 }
+  const parts = String(text).split(':')
+  return { h: parseInt(parts[0], 10) || 0, m: parseInt(parts[1], 10) || 0 }
 }
+
+const startTimeParts = computed(() => parseParts(detail.value && detail.value.startTime, 8))
+const endTimeParts = computed(() => parseParts(detail.value && detail.value.endTime, 17))
+
+const toTwelveHour = (hour) => (hour > 12 ? hour - 12 : hour === 0 ? 12 : hour)
+const padMinute = (minute) => (minute < 10 ? `0${minute}` : `${minute}`)
+
+const startTimeAMPM = computed(() => (startTimeParts.value.h < 12 ? '上午' : '下午'))
+const startTimeHour = computed(() => toTwelveHour(startTimeParts.value.h))
+const startTimeMinute = computed(() => padMinute(startTimeParts.value.m))
+
+const endTimeAMPM = computed(() => (endTimeParts.value.h < 12 ? '上午' : '下午'))
+const endTimeHour = computed(() => toTwelveHour(endTimeParts.value.h))
+const endTimeMinute = computed(() => padMinute(endTimeParts.value.m))
+
+const durationText = computed(() => {
+  const data = detail.value
+  if (!data) return ''
+  const hours =
+    data.hours > 0
+      ? data.hours
+      : calcLeaveHours({
+          leaveDate: data.leaveDate,
+          leaveDateEnd: data.leaveDateEnd,
+          startTime: data.startTime,
+          endTime: data.endTime
+        })
+  return hours > 0 ? formatDuration(hours) : ''
+})
+
+const handlePrint = () => {
+  setTimeout(() => {
+    if (typeof window !== 'undefined') {
+      window.print()
+    }
+  }, 300)
+}
+
+const goBack = () => {
+  uni.navigateBack()
+}
+
+onLoad(async (options) => {
+  if (!options || !options.id) return
+  try {
+    detail.value = await request({ url: `/leave/${options.id}`, method: 'GET' })
+  } catch (e) {
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+  }
+})
 </script>
 
 <style>

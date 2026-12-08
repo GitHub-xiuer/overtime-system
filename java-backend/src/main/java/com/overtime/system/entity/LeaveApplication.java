@@ -1,14 +1,37 @@
 package com.overtime.system.entity;
 
-import jakarta.persistence.*;
-import lombok.Data;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-@Data
+/**
+ * 调休申请单。
+ */
+@Getter
+@Setter
 @Entity
-@Table(name = "leave_applications")
+@Table(name = "leave_applications", indexes = {
+        @Index(name = "idx_leave_applicant", columnList = "applicant_id"),
+        @Index(name = "idx_leave_status", columnList = "status"),
+        @Index(name = "idx_leave_create_time", columnList = "create_time")
+})
 public class LeaveApplication {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -20,13 +43,10 @@ public class LeaveApplication {
     @Column(name = "applicant_name")
     private String applicantName;
 
-    @Column(name = "contact")
     private String contact;
 
-    @Column(name = "leave_type")
     private String leaveType;
 
-    @Column(name = "location")
     private String location;
 
     @Column(name = "leave_date_end")
@@ -35,10 +55,8 @@ public class LeaveApplication {
     @Column(name = "work_agent")
     private String workAgent;
 
-    @Column(name = "phone")
     private String phone;
 
-    @Column(name = "position")
     private String position;
 
     @Column(name = "apply_date")
@@ -47,23 +65,24 @@ public class LeaveApplication {
     @Column(name = "leave_date")
     private LocalDate leaveDate;
 
+    /** 开始时间，HH:mm */
     @Column(name = "start_time")
     private String startTime;
 
+    /** 结束时间，HH:mm */
     @Column(name = "end_time")
     private String endTime;
 
-    @Column(name = "hours")
     private Double hours;
 
-    @Column(name = "actual_hours")
     private Double actualHours;
 
-    @Column(name = "reason", length = 1000)
+    @Column(length = 1000)
     private String reason;
 
-    @Column(name = "status")
-    private String status;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ApplicationStatus status = ApplicationStatus.DRAFT;
 
     @ManyToOne
     @JoinColumn(name = "approver_id")
@@ -78,10 +97,10 @@ public class LeaveApplication {
     @Column(name = "approve_time")
     private LocalDateTime approveTime;
 
-    @Column(name = "remark", columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String remark;
 
-    @Column(name = "signature", columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String signature;
 
     @Column(name = "create_time")
@@ -94,8 +113,12 @@ public class LeaveApplication {
     protected void onCreate() {
         createTime = LocalDateTime.now();
         updateTime = LocalDateTime.now();
-        if (leaveType == null) leaveType = "OVERTIME_COMPENSATE";
-        if (location == null) location = "广州";
+        if (leaveType == null) {
+            leaveType = "OVERTIME_COMPENSATE";
+        }
+        if (status == null) {
+            status = ApplicationStatus.DRAFT;
+        }
     }
 
     @PreUpdate

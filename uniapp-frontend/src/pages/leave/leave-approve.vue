@@ -59,8 +59,32 @@
           </view>
         </view>
 
+        <!-- 审批结果（已通过 / 已驳回） -->
+        <view
+          class="approve-section"
+          v-if="detail.status === 'APPROVED' || detail.status === 'REJECTED'"
+        >
+          <view class="section-subtitle">审批结果</view>
+          <view class="info-row">
+            <text class="label">审批人</text>
+            <text class="value">{{ detail.approverName || '-' }}</text>
+          </view>
+          <view class="info-row">
+            <text class="label">审批时间</text>
+            <text class="value">{{ formatDateTime(detail.approveTime) || '-' }}</text>
+          </view>
+          <view class="info-row" v-if="detail.remark">
+            <text class="label">审批意见</text>
+            <text class="value">{{ detail.remark }}</text>
+          </view>
+          <view class="signature-preview" v-if="detail.signature">
+            <view class="signature-label">审批签名</view>
+            <image :src="detail.signature" class="signature-img" mode="widthFix" />
+          </view>
+        </view>
+
         <!-- ========== 待审批：显示签名审批区域 ========== -->
-        <view class="approve-section">
+        <view class="approve-section" v-if="detail.status === 'PENDING'">
           <view class="section-subtitle">审批操作</view>
 
           <view class="signature-preview">
@@ -80,7 +104,8 @@
           </view>
 
           <view class="button-group">
-            <button class="submit-btn" @tap="handleApprove">完成审批</button>
+            <button class="submit-btn" @tap="handleApprove">通过审批</button>
+            <button class="reject-btn" @tap="handleReject">驳回申请</button>
           </view>
         </view>
       </view>
@@ -94,7 +119,7 @@
           <text class="modal-close" @tap="closeSignModal">×</text>
         </view>
         <view class="canvas-wrapper">
-          <div id="signCanvasWrapper" style="width:100%;height:200px;background:#fff;border:1px solid #eee;border-radius:8px;overflow:hidden;"></div>
+          <SignaturePad ref="signPadRef" canvas-id="leaveApproveSignPad" :height="200" tip="" />
         </view>
         <view class="canvas-tip">用手指或鼠标签名</view>
         <view class="modal-actions">
@@ -106,201 +131,127 @@
   </view>
 </template>
 
-<script>
-export default {
-  data() {
-    return {
-      detail: null,
-      approveRemark: '',
-      signatureImage: '',
-      showSignModal: false,
-      nativeCanvas: null,
-      nativeCtx: null,
-      isDrawing: false,
-      hasDrawn: false,
-      lastX: 0,
-      lastY: 0
-    }
-  },
-  mounted() {
-    const self = this
-    setTimeout(function() {
-      const pages = getCurrentPages()
-      const currentPage = pages[pages.length - 1]
-      if (currentPage && currentPage.options && currentPage.options.id) {
-        self.loadDetail(currentPage.options.id)
-      }
-    }, 100)
-  },
-  computed: {
-    calculatedDuration() {
-      if (!this.detail || !this.detail.leaveDate || !this.detail.startTime || !this.detail.endTime) return '-'
-      const startDate = new Date(this.detail.leaveDate)
-      const endDate = this.detail.leaveDateEnd ? new Date(this.detail.leaveDateEnd) : new Date(this.detail.leaveDate)
-      const [sh, sm] = this.detail.startTime.split(':').map(Number)
-      const [eh, em] = this.detail.endTime.split(':').map(Number)
-      const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1
-      if (daysDiff > 1) {
-        const fullDays = daysDiff - 1
-        const hours = Math.ceil((eh * 60 + em - sh * 60 - sm) / 30) * 0.5
-        if (hours <= 0) return fullDays + '日'
-        return fullDays + '日 ' + Math.max(hours, 0).toFixed(1) + '小时'
-      }
-      const hours = Math.ceil((eh * 60 + em - sh * 60 - sm) / 30) * 0.5
-      if (hours >= 8) return '1日'
-      if (hours <= 0) return '-'
-      return hours.toFixed(1) + '小时'
-    }
-  },
-  methods: {
-    getLeaveTypeLabel(type) {
-      const map = { ANNUAL: '年休假', SICK: '事假', MARRIAGE: '婚假', MATERNITY: '产假', PATERNITY: '陪产假', CARING: '护理假', FUNERAL: '丧假', OVERTIME_COMPENSATE: '调休' }
-      return map[type] || '调休'
-    },
-    formatDate(date) {
-      if (!date) return ''
-      const d = new Date(date)
-      return d.getFullYear() + '-' + (d.getMonth() + 1).toString().padStart(2, '0') + '-' + d.getDate().toString().padStart(2, '0')
-    },
+<script setup>
+import { computed, ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { request } from '@/utils/request.js'
+import { formatDate, formatDateTime } from '@/utils/date.js'
+import { calcLeaveHours, formatDuration } from '@/utils/work-hours.js'
+import SignaturePad from '@/components/SignaturePad.vue'
 
-    // === 签名相关 ===
-    openSignModal() {
-      console.log('打开签名弹窗')
-      this.showSignModal = true
-      this.hasDrawn = false
-      const self = this
-      setTimeout(function() { self.initSignCanvas() }, 400)
-    },
-    closeSignModal() {
-      this.showSignModal = false
-    },
-    initSignCanvas() {
-      const wrapper = document.getElementById('signCanvasWrapper')
-      if (!wrapper) { console.log('找不到画布容器'); return }
-      wrapper.innerHTML = ''
-      const rect = wrapper.getBoundingClientRect()
-      const w = rect.width || 340
-      const h = rect.height || 200
-      const canvas = document.createElement('canvas')
-      canvas.width = w
-      canvas.height = h
-      canvas.style.width = w + 'px'
-      canvas.style.height = h + 'px'
-      canvas.style.background = '#fff'
-      canvas.style.display = 'block'
-      canvas.style.touchAction = 'none'
-      canvas.style.cursor = 'crosshair'
-      wrapper.appendChild(canvas)
-      this.nativeCanvas = canvas
-      this.nativeCtx = canvas.getContext('2d')
-      this.nativeCtx.strokeStyle = '#333'
-      this.nativeCtx.lineWidth = 3
-      this.nativeCtx.lineCap = 'round'
-      this.nativeCtx.lineJoin = 'round'
-      const self = this
-      canvas.addEventListener('pointerdown', function(e) {
-        e.preventDefault()
-        self.isDrawing = true
-        self.hasDrawn = true
-        const pos = self.getCanvasPos(e)
-        self.lastX = pos.x
-        self.lastY = pos.y
-      })
-      canvas.addEventListener('pointermove', function(e) {
-        if (!self.isDrawing || !self.nativeCtx) return
-        e.preventDefault()
-        const pos = self.getCanvasPos(e)
-        self.nativeCtx.beginPath()
-        self.nativeCtx.moveTo(self.lastX, self.lastY)
-        self.nativeCtx.lineTo(pos.x, pos.y)
-        self.nativeCtx.stroke()
-        self.lastX = pos.x
-        self.lastY = pos.y
-      })
-      canvas.addEventListener('pointerup', function() { self.isDrawing = false })
-      canvas.addEventListener('pointerleave', function() { self.isDrawing = false })
-    },
-    getCanvasPos(e) {
-      const rect = this.nativeCanvas.getBoundingClientRect()
-      return { x: e.clientX - rect.left, y: e.clientY - rect.top }
-    },
-    clearSignature() {
-      if (!this.nativeCanvas || !this.nativeCtx) return
-      this.nativeCtx.fillStyle = '#fff'
-      this.nativeCtx.fillRect(0, 0, this.nativeCanvas.width, this.nativeCanvas.height)
-      this.hasDrawn = false
-    },
-    confirmSignature() {
-      if (!this.hasDrawn || !this.nativeCanvas) {
-        uni.showToast({ title: '请先签名', icon: 'none' })
-        return
-      }
-      this.signatureImage = this.nativeCanvas.toDataURL('image/png')
-      this.showSignModal = false
-      console.log('签名完成，长度:', this.signatureImage.length)
-    },
+const LEAVE_TYPE_LABELS = {
+  ANNUAL: '年休假',
+  SICK: '事假',
+  MARRIAGE: '婚假',
+  MATERNITY: '产假',
+  PATERNITY: '陪产假',
+  CARING: '护理假',
+  FUNERAL: '丧假',
+  OVERTIME_COMPENSATE: '调休'
+}
 
-    // === 提交审批 ===
-    handleApprove() {
-      console.log('=== 点击完成审批 ===')
-      console.log('签名图片:', this.signatureImage ? '有' : '无')
-      if (!this.signatureImage) {
-        uni.showToast({ title: '请先签名', icon: 'none' })
-        return
-      }
-      uni.showLoading({ title: '提交中...' })
-      const self = this
-      const userInfo = uni.getStorageSync('userInfo') || {}
+const detail = ref(null)
+const approveRemark = ref('')
+const signatureImage = ref('')
+const showSignModal = ref(false)
+const signPadRef = ref(null)
 
-      uni.request({
-        url: '/api/leave/' + this.detail.id + '/approve',
-        method: 'POST',
-        data: {
-          approverEmployeeNo: userInfo.employeeNo || 'EMP002',
-          signatureData: this.signatureImage,
-          remark: this.approveRemark
-        },
-        success: function(res) {
-          uni.hideLoading()
-          if (res.statusCode === 200 || res.statusCode === 201) {
-            uni.showToast({ title: '审批成功', icon: 'success' })
-            setTimeout(function() { uni.navigateBack() }, 1500)
-          } else {
-            uni.showToast({ title: '审批失败', icon: 'none' })
-          }
-        },
-        fail: function(err) {
-          uni.hideLoading()
-          console.error('审批请求失败:', err)
-          uni.showToast({ title: '审批失败', icon: 'none' })
-        }
-      })
-    },
+const getLeaveTypeLabel = (type) => LEAVE_TYPE_LABELS[type] || '调休'
 
-    // === 加载详情 ===
-    loadDetail(id) {
-      const self = this
-      console.log('加载调休详情 id=', id)
-      uni.request({
-        url: '/api/leave/' + id,
-        method: 'GET',
-        success: function(res) {
-          console.log('加载结果 statusCode=', res.statusCode, 'data=', res.data)
-          if (res.statusCode === 200) {
-            self.detail = res.data
-            console.log('detail.status=', res.data.status)
-          } else {
-            uni.showToast({ title: '加载失败', icon: 'none' })
-          }
-        },
-        fail: function(e) {
-          console.error('加载失败:', e)
-          uni.showToast({ title: '加载失败', icon: 'none' })
-        }
-      })
-    }
+// 优先使用服务端计算的时长，历史数据兜底用本地同规则计算
+const calculatedDuration = computed(() => {
+  const data = detail.value
+  if (!data) return '-'
+  if (data.hours > 0) return formatDuration(data.hours)
+  return formatDuration(
+    calcLeaveHours({
+      leaveDate: data.leaveDate,
+      leaveDateEnd: data.leaveDateEnd,
+      startTime: data.startTime,
+      endTime: data.endTime
+    })
+  )
+})
+
+const loadDetail = async (id) => {
+  try {
+    detail.value = await request({ url: `/leave/${id}`, method: 'GET' })
+  } catch (e) {
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
   }
 }
+
+const openSignModal = () => {
+  showSignModal.value = true
+}
+
+const closeSignModal = () => {
+  showSignModal.value = false
+}
+
+const clearSignature = () => {
+  signPadRef.value?.clear()
+}
+
+const confirmSignature = async () => {
+  if (!signPadRef.value?.hasDrawn()) {
+    uni.showToast({ title: '请先签名', icon: 'none' })
+    return
+  }
+  signatureImage.value = await signPadRef.value.toDataUrl()
+  showSignModal.value = false
+}
+
+/** 审批人身份由后端从登录态获取，前端不再上传员工号 */
+const submitDecision = async (status) => {
+  if (!signatureImage.value) {
+    uni.showToast({ title: '请先签名', icon: 'none' })
+    return
+  }
+
+  uni.showLoading({ title: '提交中...' })
+  try {
+    await request({
+      url: `/leave/${detail.value.id}/approve`,
+      method: 'POST',
+      data: {
+        status,
+        remark: approveRemark.value,
+        signatureData: signatureImage.value
+      }
+    })
+    uni.hideLoading()
+    uni.showToast({ title: status === 'APPROVED' ? '审批已通过' : '已驳回', icon: 'success' })
+    setTimeout(() => {
+      uni.navigateBack()
+    }, 1200)
+  } catch (e) {
+    uni.hideLoading()
+    uni.showToast({ title: e.message || '审批失败', icon: 'none' })
+  }
+}
+
+const handleApprove = () => {
+  submitDecision('APPROVED')
+}
+
+const handleReject = () => {
+  uni.showModal({
+    title: '确认驳回',
+    content: '驳回后申请人需重新提交，确定驳回吗？',
+    success: (res) => {
+      if (res.confirm) {
+        submitDecision('REJECTED')
+      }
+    }
+  })
+}
+
+onLoad((options) => {
+  if (options && options.id) {
+    loadDetail(options.id)
+  }
+})
 </script>
 
 <style scoped>
@@ -326,7 +277,9 @@ export default {
 .form-item { margin-top: 24rpx; }
 .form-item .label { display: block; font-size: 26rpx; color: #666; margin-bottom: 12rpx; }
 .textarea { width: 100%; padding: 20rpx; border: 2rpx solid #e0e0e0; border-radius: 12rpx; font-size: 28rpx; box-sizing: border-box; background: #fff; }
-.button-group { margin-top: 30rpx; }
+.button-group { margin-top: 30rpx; display: flex; flex-direction: column; gap: 20rpx; }
+.reject-btn { width: 100%; height: 88rpx; background: #fff1f0; color: #f5222d; border: none; border-radius: 12rpx; font-size: 32rpx; font-weight: bold; }
+.reject-btn::after { border: none; }
 .submit-btn { width: 100%; height: 88rpx; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; border: none; border-radius: 12rpx; font-size: 32rpx; font-weight: bold; }
 .submit-btn::after { border: none; }
 .modal-mask { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 999; display: flex; align-items: center; justify-content: center; }

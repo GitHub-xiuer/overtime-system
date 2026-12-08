@@ -1,147 +1,144 @@
 package com.overtime.system.service;
 
+import com.overtime.system.common.BusinessException;
+import com.overtime.system.common.ErrorCode;
+import com.overtime.system.dto.ApproveRequest;
+import com.overtime.system.dto.BatchApproveRequest;
 import com.overtime.system.dto.OvertimeCreateRequest;
 import com.overtime.system.dto.OvertimeDTO;
+import com.overtime.system.entity.ApplicationStatus;
 import com.overtime.system.entity.OvertimeApplication;
 import com.overtime.system.entity.User;
 import com.overtime.system.repository.OvertimeApplicationRepository;
-import com.overtime.system.repository.UserRepository;
+import com.overtime.system.security.SecurityUtils;
+import com.overtime.system.util.TimeFormats;
+import com.overtime.system.util.WorkHoursCalculator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
+/**
+ * 加班单业务。
+ *
+ * <p>改造要点：
+ * <ul>
+ *   <li>申请人来自登录态，不再读取客户端自报的 X-Employee-No；</li>
+ *   <li>加班时长由服务端按起止时间重算，客户端传值被忽略；</li>
+ *   <li>状态流转走 {@link ApplicationStatus} 校验，禁止客户端直接置为已通过；</li>
+ *   <li>审批人不得为自己提交的单据。</li>
+ * </ul>
+ */
 @Service
 public class OvertimeService {
 
-    private final OvertimeApplicationRepository overtimeRepository;
-    private final UserRepository userRepository;
+    private static final String APPLICATION_TYPE = "OVERTIME";
 
-    public OvertimeService(OvertimeApplicationRepository overtimeRepository, UserRepository userRepository) {
+    private final OvertimeApplicationRepository overtimeRepository;
+    private final ApprovalService approvalService;
+
+    public OvertimeService(OvertimeApplicationRepository overtimeRepository, ApprovalService approvalService) {
         this.overtimeRepository = overtimeRepository;
-        this.userRepository = userRepository;
+        this.approvalService = approvalService;
     }
 
     @Transactional
-    public OvertimeDTO createOvertime(OvertimeCreateRequest request, String employeeNo) {
-        User applicant = userRepository.findByEmployeeNo(employeeNo)
-                .orElseThrow(() -> new RuntimeException("用户不存在"));
+    public OvertimeDTO createOvertime(OvertimeCreateRequest request, User applicant) {
+        ApplicationStatus targetStatus = resolveSubmitStatus(request.getStatus());
+
+        LocalDateTime start = TimeFormats.parseDateTime(request.getStartTime(), request.getOvertimeDate(), "开始时间");
+        LocalDateTime end = TimeFormats.parseDateTime(request.getEndTime(), request.getOvertimeDate(), "结束时间");
+        double hours = WorkHoursCalculator.overtimeHours(start, end);
 
         OvertimeApplication overtime = new OvertimeApplication();
         overtime.setApplicant(applicant);
-        overtime.setApplicantName(request.getApplicantName() != null ? request.getApplicantName() : applicant.getName());
-        overtime.setPosition(request.getPosition() != null ? request.getPosition() : applicant.getPosition());
+        overtime.setApplicantName(defaultIfBlank(request.getApplicantName(), applicant.getName()));
+        overtime.setPosition(defaultIfBlank(request.getPosition(), applicant.getPosition()));
         overtime.setApplyDate(request.getApplyDate());
-        overtime.setOvertimeDate(request.getOvertimeDate() != null ? request.getOvertimeDate() : request.getApplyDate());
-        if (request.getOvertimeType() != null) {
-            overtime.setOvertimeType(OvertimeApplication.OvertimeType.valueOf(request.getOvertimeType()));
-        }
-        overtime.setStartTime(request.getStartTime());
-        overtime.setEndTime(request.getEndTime());
-        overtime.setHours(request.getHours());
-        overtime.setActualHours(request.getActualHours());
+        // 加班归属日期以开始时间的日期为准，避免与申请日期混淆
+        overtime.setOvertimeDate(start.toLocalDate());
+        overtime.setOvertimeType(request.getOvertimeType());
+        overtime.setStartTime(TimeFormats.formatDateTime(start));
+        overtime.setEndTime(TimeFormats.formatDateTime(end));
+        overtime.setHours(hours);
+        overtime.setActualHours(hours);
         overtime.setReason(request.getReason());
-        overtime.setStatus(request.getStatus() != null ? request.getStatus() : "PENDING");
+        overtime.setStatus(targetStatus);
 
-        overtime = overtimeRepository.save(overtime);
-        return convertToDTO(overtime);
+        return convertToDTO(overtimeRepository.save(overtime));
     }
 
-    public List<OvertimeDTO> getMyOvertimes(String employeeNo) {
-        User applicant = userRepository.findByEmployeeNo(employeeNo)
-                .orElseThrow(() -> new RuntimeException("用户不存在"));
-
+    @Transactional(readOnly = true)
+    public List<OvertimeDTO> getMyOvertimes(User applicant) {
         return overtimeRepository.findByApplicantOrderByCreateTimeDesc(applicant)
                 .stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<OvertimeDTO> getPendingOvertimes() {
-        return overtimeRepository.findByStatusOrderByCreateTimeDesc("PENDING")
+        return overtimeRepository.findByStatusOrderByCreateTimeDesc(ApplicationStatus.PENDING)
                 .stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<OvertimeDTO> getApprovedOvertimes() {
-        return overtimeRepository.findByStatusOrderByApproveTimeDesc("APPROVED")
+        return overtimeRepository.findByStatusOrderByApproveTimeDesc(ApplicationStatus.APPROVED)
                 .stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
     }
 
-    public OvertimeDTO getOvertimeById(Long id) {
-        OvertimeApplication overtime = overtimeRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("加班申请不存在"));
+    @Transactional(readOnly = true)
+    public OvertimeDTO getOvertimeById(Long id, User currentUser) {
+        OvertimeApplication overtime = load(id);
+        assertVisible(overtime, currentUser);
         return convertToDTO(overtime);
     }
 
     @Transactional
-    public OvertimeDTO updateOvertimeStatus(Long id, String status) {
-        OvertimeApplication overtime = overtimeRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("加班申请不存在"));
+    public OvertimeDTO updateOvertime(Long id, OvertimeCreateRequest request, User currentUser) {
+        OvertimeApplication overtime = loadOwnDraft(id, currentUser);
+        ApplicationStatus targetStatus = resolveSubmitStatus(request.getStatus());
 
-        overtime.setStatus(status);
-        overtime = overtimeRepository.save(overtime);
-        return convertToDTO(overtime);
+        LocalDateTime start = TimeFormats.parseDateTime(request.getStartTime(),
+                request.getOvertimeDate() != null ? request.getOvertimeDate() : overtime.getOvertimeDate(), "开始时间");
+        LocalDateTime end = TimeFormats.parseDateTime(request.getEndTime(),
+                request.getOvertimeDate() != null ? request.getOvertimeDate() : overtime.getOvertimeDate(), "结束时间");
+        double hours = WorkHoursCalculator.overtimeHours(start, end);
+
+        overtime.setApplicantName(defaultIfBlank(request.getApplicantName(), overtime.getApplicantName()));
+        overtime.setPosition(defaultIfBlank(request.getPosition(), overtime.getPosition()));
+        overtime.setApplyDate(request.getApplyDate());
+        overtime.setOvertimeDate(start.toLocalDate());
+        overtime.setOvertimeType(request.getOvertimeType());
+        overtime.setStartTime(TimeFormats.formatDateTime(start));
+        overtime.setEndTime(TimeFormats.formatDateTime(end));
+        overtime.setHours(hours);
+        overtime.setActualHours(hours);
+        overtime.setReason(request.getReason());
+        // 允许草稿 -> 草稿 / 待审批，其他流转由状态机拦截
+        overtime.setStatus(overtime.getStatus().transitTo(targetStatus));
+
+        return convertToDTO(overtimeRepository.save(overtime));
     }
 
     @Transactional
-    public OvertimeDTO updateOvertime(Long id, OvertimeCreateRequest request) {
-        OvertimeApplication overtime = overtimeRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("加班申请不存在"));
+    public OvertimeDTO approveOvertime(Long id, ApproveRequest request, User approver) {
+        ApplicationStatus decision = validateDecision(request.getStatus());
+        OvertimeApplication overtime = load(id);
 
-        if (request.getApplicantName() != null) {
-            overtime.setApplicantName(request.getApplicantName());
-        }
-        if (request.getPosition() != null) {
-            overtime.setPosition(request.getPosition());
-        }
-        if (request.getApplyDate() != null) {
-            overtime.setApplyDate(request.getApplyDate());
-        }
-        if (request.getOvertimeDate() != null) {
-            overtime.setOvertimeDate(request.getOvertimeDate());
-        }
-        if (request.getOvertimeType() != null) {
-            overtime.setOvertimeType(OvertimeApplication.OvertimeType.valueOf(request.getOvertimeType()));
-        }
-        if (request.getStartTime() != null) {
-            overtime.setStartTime(request.getStartTime());
-        }
-        if (request.getEndTime() != null) {
-            overtime.setEndTime(request.getEndTime());
-        }
-        if (request.getHours() != null) {
-            overtime.setHours(request.getHours());
-        }
-        if (request.getActualHours() != null) {
-            overtime.setActualHours(request.getActualHours());
-        }
-        if (request.getReason() != null) {
-            overtime.setReason(request.getReason());
-        }
-        if (request.getStatus() != null) {
-            overtime.setStatus(request.getStatus());
-        }
-
-        overtime = overtimeRepository.save(overtime);
-        return convertToDTO(overtime);
-    }
-
-    @Transactional
-    public OvertimeDTO approveOvertime(Long id, com.overtime.system.controller.OvertimeController.ApproveRequest request) {
-        OvertimeApplication overtime = overtimeRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("加班申请不存在"));
-
-        User approver = userRepository.findByEmployeeNo(request.getApproverEmployeeNo())
-                .orElseThrow(() -> new RuntimeException("审批人不存在"));
+        overtime.setStatus(overtime.getStatus().transitTo(decision));
+        assertNotSelfApproval(overtime.getApplicant(), approver);
 
         overtime.setApprover(approver);
-        overtime.setApproveTime(java.time.LocalDateTime.now());
-        overtime.setStatus("APPROVED");
+        overtime.setApproveTime(LocalDateTime.now());
         if (request.getRemark() != null) {
             overtime.setRemark(request.getRemark());
         }
@@ -149,31 +146,96 @@ public class OvertimeService {
             overtime.setSignature(request.getSignatureData());
         }
 
-        overtime = overtimeRepository.save(overtime);
-        return convertToDTO(overtime);
+        OvertimeApplication saved = overtimeRepository.save(overtime);
+        approvalService.record(saved.getId(), APPLICATION_TYPE, approver, decision,
+                request.getRemark(), request.getSignatureData());
+        return convertToDTO(saved);
     }
 
     @Transactional
-    public List<OvertimeDTO> batchApprove(com.overtime.system.controller.OvertimeController.BatchApproveRequest request) {
-        User approver = userRepository.findByEmployeeNo(request.getApproverEmployeeNo())
-                .orElseThrow(() -> new RuntimeException("审批人不存在"));
-
-        java.time.LocalDateTime now = java.time.LocalDateTime.now();
-
+    public List<OvertimeDTO> batchApprove(BatchApproveRequest request, User approver) {
+        ApplicationStatus decision = validateDecision(request.getStatus());
         List<OvertimeApplication> overtimes = overtimeRepository.findAllById(request.getIds());
-        for (OvertimeApplication ot : overtimes) {
-            ot.setApprover(approver);
-            ot.setApproveTime(now);
-            ot.setStatus("APPROVED");
+
+        if (overtimes.size() != request.getIds().stream().distinct().count()) {
+            throw new BusinessException(ErrorCode.APPLICATION_NOT_FOUND, "存在已删除的申请单，请刷新后重试");
+        }
+
+        // 先整体校验，全部合法后再统一写入，避免部分成功
+        for (OvertimeApplication overtime : overtimes) {
+            overtime.getStatus().transitTo(decision);
+            assertNotSelfApproval(overtime.getApplicant(), approver);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        for (OvertimeApplication overtime : overtimes) {
+            overtime.setApprover(approver);
+            overtime.setApproveTime(now);
+            overtime.setStatus(decision);
             if (request.getRemark() != null) {
-                ot.setRemark(request.getRemark());
+                overtime.setRemark(request.getRemark());
             }
             if (request.getSignatureData() != null) {
-                ot.setSignature(request.getSignatureData());
+                overtime.setSignature(request.getSignatureData());
             }
         }
         overtimeRepository.saveAll(overtimes);
+
+        for (OvertimeApplication overtime : overtimes) {
+            approvalService.record(overtime.getId(), APPLICATION_TYPE, approver, decision,
+                    request.getRemark(), request.getSignatureData());
+        }
         return overtimes.stream().map(this::convertToDTO).collect(Collectors.toList());
+    }
+
+    private OvertimeApplication load(Long id) {
+        return overtimeRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.APPLICATION_NOT_FOUND));
+    }
+
+    private OvertimeApplication loadOwnDraft(Long id, User currentUser) {
+        OvertimeApplication overtime = load(id);
+        if (!Objects.equals(overtime.getApplicant().getId(), currentUser.getId())) {
+            throw new BusinessException(ErrorCode.APPLICANT_ONLY);
+        }
+        if (overtime.getStatus() != ApplicationStatus.DRAFT) {
+            throw new BusinessException(ErrorCode.STATUS_TRANSITION_DENIED, "只有草稿状态的申请可以修改");
+        }
+        return overtime;
+    }
+
+    private void assertVisible(OvertimeApplication overtime, User currentUser) {
+        boolean isOwner = Objects.equals(overtime.getApplicant().getId(), currentUser.getId());
+        if (!isOwner && !SecurityUtils.isManagement(currentUser)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+    }
+
+    /** 审批结论只能是「通过」或「驳回」，且必须是待审批状态可流转的目标。 */
+    private ApplicationStatus validateDecision(ApplicationStatus decision) {
+        if (decision != ApplicationStatus.APPROVED && decision != ApplicationStatus.REJECTED) {
+            throw new BusinessException(ErrorCode.STATUS_TRANSITION_DENIED, "审批结论只能是通过或驳回");
+        }
+        return decision;
+    }
+
+    /** 提交动作只能落草稿或提交待审，杜绝客户端直接提交为已通过。 */
+    private ApplicationStatus resolveSubmitStatus(ApplicationStatus requested) {
+        ApplicationStatus target = requested == null ? ApplicationStatus.PENDING : requested;
+        if (!ApplicationStatus.isSubmittable(target)) {
+            throw new BusinessException(ErrorCode.STATUS_TRANSITION_DENIED, "提交时只能保存为草稿或提交审批");
+        }
+        return target;
+    }
+
+    private void assertNotSelfApproval(User applicant, User approver) {
+        if (applicant != null && Objects.equals(applicant.getId(), approver.getId())) {
+            throw new BusinessException(ErrorCode.APPROVER_NOT_ALLOWED, "不能审批自己提交的申请");
+        }
+    }
+
+    private static String defaultIfBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
     }
 
     private OvertimeDTO convertToDTO(OvertimeApplication overtime) {
@@ -193,7 +255,7 @@ public class OvertimeService {
         dto.setHours(overtime.getHours());
         dto.setActualHours(overtime.getActualHours());
         dto.setReason(overtime.getReason());
-        dto.setStatus(overtime.getStatus());
+        dto.setStatus(overtime.getStatus() != null ? overtime.getStatus().name() : null);
         if (overtime.getApprover() != null) {
             dto.setApproverName(overtime.getApprover().getName());
             dto.setApproverEmployeeNo(overtime.getApprover().getEmployeeNo());

@@ -67,10 +67,7 @@ const handleLogin = async () => {
       },
     })
 
-    userStore.token = res.token
-    userStore.userInfo = res.user
-    uni.setStorageSync('token', res.token)
-    uni.setStorageSync('userInfo', res.user)
+    userStore.setSession({ token: res.token, user: res.user })
 
     uni.showToast({
       title: '登录成功',
@@ -78,7 +75,7 @@ const handleLogin = async () => {
     })
 
     setTimeout(() => {
-      uni.redirectTo({
+      uni.reLaunch({
         url: '/pages/index/index',
       })
     }, 1000)

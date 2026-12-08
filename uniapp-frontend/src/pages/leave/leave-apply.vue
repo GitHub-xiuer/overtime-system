@@ -169,270 +169,275 @@
   </view>
 </template>
 
-<script>
+<script setup>
+import { computed, ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { useUserStore } from '@/stores/user.js'
 import { request } from '@/utils/request.js'
-export default {
-  data() {
-    const now = new Date()
-    const years = []; for (let i = now.getFullYear() - 3; i <= now.getFullYear() + 3; i++) years.push(i)
-    const months = []; for (let i = 1; i <= 12; i++) months.push(i)
-    const days = []; for (let i = 1; i <= 31; i++) days.push(i)
-    const hoursArr = []; for (let i = 0; i <= 23; i++) hoursArr.push(i.toString().padStart(2, '0'))
-    const halfHours = ['00', '30']
-    const leaveTypeOptions = {
-      ANNUAL: '年休假', SICK: '事假', MARRIAGE: '婚假', MATERNITY: '产假',
-      PATERNITY: '陪产假', CARING: '护理假', FUNERAL: '丧假', OVERTIME_COMPENSATE: '调休'
-    }
-    return {
-      editId: null,
-      years: years,
-      months: months,
-      days: days,
-      hoursArr: hoursArr,
-      halfHours: halfHours,
-      leaveTypeOptions: leaveTypeOptions,
-      dateValue: [years.indexOf(now.getFullYear()), months.indexOf(now.getMonth() + 1), days.indexOf(now.getDate())],
-      leaveDateValue: [years.indexOf(now.getFullYear()), months.indexOf(now.getMonth() + 1), days.indexOf(now.getDate())],
-      leaveDateEndValue: [years.indexOf(now.getFullYear()), months.indexOf(now.getMonth() + 1), days.indexOf(now.getDate())],
-      startTimeValue: [hoursArr.indexOf('08'), 1],
-      endTimeValue: [hoursArr.indexOf('17'), 0],
-      leaveTypeValue: [Object.keys(leaveTypeOptions).indexOf('OVERTIME_COMPENSATE')],
-      showDatePicker: false,
-      showLeaveDatePicker: false,
-      showLeaveDateEndPicker: false,
-      showStartTimePicker: false,
-      showEndTimePicker: false,
-      showLeaveTypePicker: false,
-      formData: {
-        name: '', department: '', contact: '', leaveType: 'OVERTIME_COMPENSATE',
-        location: '广州', applyDate: new Date(), leaveDate: new Date(),
-        leaveDateEnd: new Date(), startTime: '08:30', endTime: '17:00',
-        reason: '', workAgent: '', phone: '', status: 'DRAFT'
-      }
-    }
-  },
-  computed: {
-    canEdit() {
-      if (this.editId) return this.formData.status === 'DRAFT'
-      return true
-    },
-    // 核心：计算小时数（纯数字，供后端使用）
-    calculatedHours() {
-      if (!this.formData.leaveDate || !this.formData.startTime || !this.formData.endTime) return 0
-      const startDate = new Date(this.formData.leaveDate)
-      const endDate = this.formData.leaveDateEnd ? new Date(this.formData.leaveDateEnd) : new Date(this.formData.leaveDate)
-      const [sh, sm] = this.formData.startTime.split(':').map(Number)
-      const [eh, em] = this.formData.endTime.split(':').map(Number)
-      const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1
-      if (daysDiff > 1) {
-        const fullDays = daysDiff - 1
-        const partialHours = Math.ceil((eh * 60 + em - sh * 60 - sm) / 30) * 0.5
-        return fullDays * 8 + Math.max(partialHours, 0)
-      }
-      const hours = Math.ceil((eh * 60 + em - sh * 60 - sm) / 30) * 0.5
-      return Math.max(hours, 0)
-    },
-    // 显示用：按规则格式化
-    calculatedDuration() {
-      const h = this.calculatedHours
-      if (h <= 0) return '请选择时间'
-      if (h >= 8) {
-        const fullDays = Math.floor(h / 8)
-        const restHours = h - fullDays * 8
-        if (restHours <= 0) return fullDays + '日'
-        return fullDays + '日 ' + restHours.toFixed(1) + '小时'
-      }
-      return h.toFixed(1) + '小时'
-    }
-  },
-  onLoad(options) {
-    const userInfo = uni.getStorageSync('userInfo')
-    if (userInfo) {
-      this.formData.name = userInfo.name || ''
-      this.formData.department = userInfo.department || ''
-    }
-    if (options && options.id) {
-      this.editId = options.id
-      this.loadEditData()
-    }
-  },
-  methods: {
+import { formatDate, toDateParam } from '@/utils/date.js'
+import { calcLeaveHours, formatDuration } from '@/utils/work-hours.js'
+import { DEFAULT_LOCATION, LEAVE_TYPE_LABELS, getLeaveTypeLabel } from '@/constants/application.js'
 
-    openDatePicker() {
-      if (!this.canEdit) return
-      const d = this.formData.applyDate ? new Date(this.formData.applyDate) : new Date()
-      const yIdx = this.years.indexOf(d.getFullYear())
-      this.dateValue = [
-        yIdx >= 0 ? yIdx : Math.floor(this.years.length / 2),
-        this.months.indexOf(d.getMonth() + 1),
-        this.days.indexOf(d.getDate())
-      ]
-      this.showDatePicker = true
-    },
-    openLeaveDatePicker() {
-      if (!this.canEdit) return
-      const d = this.formData.leaveDate ? new Date(this.formData.leaveDate) : new Date()
-      const yIdx = this.years.indexOf(d.getFullYear())
-      this.leaveDateValue = [
-        yIdx >= 0 ? yIdx : Math.floor(this.years.length / 2),
-        this.months.indexOf(d.getMonth() + 1),
-        this.days.indexOf(d.getDate())
-      ]
-      this.showLeaveDatePicker = true
-    },
-    openLeaveDateEndPicker() {
-      if (!this.canEdit) return
-      const d = this.formData.leaveDateEnd ? new Date(this.formData.leaveDateEnd) : new Date()
-      const yIdx = this.years.indexOf(d.getFullYear())
-      this.leaveDateEndValue = [
-        yIdx >= 0 ? yIdx : Math.floor(this.years.length / 2),
-        this.months.indexOf(d.getMonth() + 1),
-        this.days.indexOf(d.getDate())
-      ]
-      this.showLeaveDateEndPicker = true
-    },
+const userStore = useUserStore()
 
-    formatDate(date) {
-      if (!date) return ''
-      const d = new Date(date)
-      return d.getFullYear() + '-' + (d.getMonth() + 1).toString().padStart(2, '0') + '-' + d.getDate().toString().padStart(2, '0')
-    },
-    getLeaveTypeLabel(type) { return this.leaveTypeOptions[type] || '调休' },
-    onDateChange(e) { this.dateValue = e.detail.value },
-    confirmDate() { this.formData.applyDate = new Date(this.years[this.dateValue[0]], this.months[this.dateValue[1]] - 1, this.days[this.dateValue[2]]); this.showDatePicker = false },
-    onLeaveDateChange(e) { this.leaveDateValue = e.detail.value },
-    confirmLeaveDate() { this.formData.leaveDate = new Date(this.years[this.leaveDateValue[0]], this.months[this.leaveDateValue[1]] - 1, this.days[this.leaveDateValue[2]]); this.showLeaveDatePicker = false },
-    onLeaveDateEndChange(e) { this.leaveDateEndValue = e.detail.value },
-    confirmLeaveDateEnd() { this.formData.leaveDateEnd = new Date(this.years[this.leaveDateEndValue[0]], this.months[this.leaveDateEndValue[1]] - 1, this.days[this.leaveDateEndValue[2]]); this.showLeaveDateEndPicker = false },
-    onStartTimeChange(e) { this.startTimeValue = e.detail.value },
-    confirmStartTime() { this.formData.startTime = this.hoursArr[this.startTimeValue[0]] + ':' + this.halfHours[this.startTimeValue[1]]; this.showStartTimePicker = false },
-    onEndTimeChange(e) { this.endTimeValue = e.detail.value },
-    confirmEndTime() { this.formData.endTime = this.hoursArr[this.endTimeValue[0]] + ':' + this.halfHours[this.endTimeValue[1]]; this.showEndTimePicker = false },
-    onLeaveTypeChange(e) { this.leaveTypeValue = e.detail.value },
-    confirmLeaveType() { this.formData.leaveType = Object.keys(this.leaveTypeOptions)[this.leaveTypeValue[0]]; this.showLeaveTypePicker = false },
+const now = new Date()
+const YEARS = Array.from({ length: 7 }, (_, index) => now.getFullYear() - 3 + index)
+const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1)
+const DAYS = Array.from({ length: 31 }, (_, index) => index + 1)
+const HOURS = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'))
+const HALF_HOURS = ['00', '30']
 
-    loadEditData() {
-      const self = this
-      uni.request({
-        url: '/api/leave/' + this.editId,
-        method: 'GET',
-        success: function(res) {
-          if (res.statusCode === 200 && res.data) {
-            const d = res.data
-            self.formData.name = d.name || d.applicantName || ''
-            self.formData.department = d.department || ''
-            self.formData.contact = d.contact || ''
-            self.formData.leaveType = d.leaveType || 'OVERTIME_COMPENSATE'
-            self.formData.location = d.location || '广州'
-            self.formData.applyDate = d.applyDate ? new Date(d.applyDate) : new Date()
-            self.formData.leaveDate = d.leaveDate ? new Date(d.leaveDate) : new Date()
-            self.formData.leaveDateEnd = d.leaveDateEnd ? new Date(d.leaveDateEnd) : new Date(d.leaveDate)
-            self.formData.startTime = d.startTime || '08:30'
-            self.formData.endTime = d.endTime || '17:00'
-            self.formData.reason = d.reason || ''
-            self.formData.workAgent = d.workAgent || ''
-            self.formData.phone = d.phone || ''
-            self.formData.status = d.status || 'DRAFT'
-          }
-        }
-      })
-    },
+// 与模板中的变量名保持一致
+const years = YEARS
+const months = MONTHS
+const days = DAYS
+const hoursArr = HOURS
+const halfHours = HALF_HOURS
 
-    handleSaveDraft() {
-      if (!this.formData.reason) { uni.showToast({ title: '请输入请假事由', icon: 'none' }); return }
-      const self = this
-      const payload = {
-        applicantName: this.formData.name,
-        contact: this.formData.contact,
-        leaveType: this.formData.leaveType,
-        location: this.formData.location,
-        applyDate: this.formatDate(this.formData.applyDate),
-        leaveDate: this.formatDate(this.formData.leaveDate),
-        leaveDateEnd: this.formatDate(this.formData.leaveDateEnd),
-        startTime: this.formData.startTime,
-        endTime: this.formData.endTime,
-        hours: this.calculatedHours,
-        actualHours: this.calculatedHours,
-        reason: this.formData.reason,
-        workAgent: this.formData.workAgent,
-        phone: this.formData.phone,
-        status: 'DRAFT'
-      }
-      if (this.editId) {
-        request({
-          url: '/leave/' + this.editId,
-          method: 'PUT',
-          data: payload
-        }).then(() => {
-          uni.showToast({ title: '保存成功', icon: 'success' })
-          setTimeout(() => { uni.navigateBack() }, 1500)
-        }).catch(() => {
-          uni.showToast({ title: '保存失败', icon: 'none' })
-        })
-      } else {
-        request({
-          url: '/leave',
-          method: 'POST',
-          data: payload
-        }).then(() => {
-          uni.showToast({ title: '保存成功', icon: 'success' })
-          setTimeout(() => { uni.navigateBack() }, 1500)
-        }).catch(() => {
-          uni.showToast({ title: '保存失败', icon: 'none' })
-        })
-      }
-    },
+const leaveTypeOptions = LEAVE_TYPE_LABELS
+const leaveTypeKeys = Object.keys(LEAVE_TYPE_LABELS)
 
-    handleSubmit() {
-      if (!this.formData.leaveDate) { uni.showToast({ title: '请选择请假日期', icon: 'none' }); return }
-      if (!this.formData.startTime || !this.formData.endTime) { uni.showToast({ title: '请选择请假时间', icon: 'none' }); return }
-      if (!this.formData.reason) { uni.showToast({ title: '请输入请假事由', icon: 'none' }); return }
-      const self = this
-      const payload = {
-        applicantName: this.formData.name,
-        contact: this.formData.contact,
-        leaveType: this.formData.leaveType,
-        location: this.formData.location,
-        applyDate: this.formatDate(this.formData.applyDate),
-        leaveDate: this.formatDate(this.formData.leaveDate),
-        leaveDateEnd: this.formatDate(this.formData.leaveDateEnd),
-        startTime: this.formData.startTime,
-        endTime: this.formData.endTime,
-        hours: this.calculatedHours,
-        actualHours: this.calculatedHours,
-        reason: this.formData.reason,
-        workAgent: this.formData.workAgent,
-        phone: this.formData.phone,
-        status: 'PENDING'
-      }
-     if (this.editId) {
-        request({
-          url: '/leave/' + this.editId,
-          method: 'PUT',
-          data: payload
-        }).then(() => {
-          uni.showToast({ title: '提交成功', icon: 'success' })
-          setTimeout(() => { uni.reLaunch({ url: '/pages/index/index' }) }, 1500)
-        }).catch(() => {
-          uni.showToast({ title: '提交失败', icon: 'none' })
-        })
-      } else {
-        request({
-          url: '/leave',
-          method: 'POST',
-          data: payload
-        }).then(() => {
-          uni.showToast({ title: '提交成功', icon: 'success' })
-          setTimeout(() => { uni.reLaunch({ url: '/pages/index/index' }) }, 1500)
-        }).catch(() => {
-          uni.showToast({ title: '提交失败', icon: 'none' })
-        })
-      }
-    },
+const editId = ref(null)
+const showDatePicker = ref(false)
+const showLeaveDatePicker = ref(false)
+const showLeaveDateEndPicker = ref(false)
+const showStartTimePicker = ref(false)
+const showEndTimePicker = ref(false)
+const showLeaveTypePicker = ref(false)
 
-    goBack() { uni.navigateBack() }
+const formData = ref({
+  name: '',
+  department: '',
+  contact: '',
+  leaveType: 'OVERTIME_COMPENSATE',
+  location: DEFAULT_LOCATION,
+  applyDate: new Date(),
+  leaveDate: new Date(),
+  leaveDateEnd: new Date(),
+  startTime: '08:30',
+  endTime: '17:00',
+  reason: '',
+  workAgent: '',
+  phone: '',
+  status: 'DRAFT'
+})
+
+/** 把日期转成 picker-view 需要的 [年, 月, 日] 索引 */
+const toPickerValue = (date) => {
+  const value = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date()
+  return [
+    Math.max(YEARS.indexOf(value.getFullYear()), 0),
+    MONTHS.indexOf(value.getMonth() + 1),
+    DAYS.indexOf(value.getDate())
+  ]
+}
+
+const dateValue = ref(toPickerValue(formData.value.applyDate))
+const leaveDateValue = ref(toPickerValue(formData.value.leaveDate))
+const leaveDateEndValue = ref(toPickerValue(formData.value.leaveDateEnd))
+const startTimeValue = ref([HOURS.indexOf('08'), HALF_HOURS.indexOf('30')])
+const endTimeValue = ref([HOURS.indexOf('17'), HALF_HOURS.indexOf('00')])
+const leaveTypeValue = ref([Math.max(leaveTypeKeys.indexOf(formData.value.leaveType), 0)])
+
+const canEdit = computed(() => !editId.value || formData.value.status === 'DRAFT')
+
+// 仅用于表单实时预览，落库以服务端计算结果为准
+const calculatedHours = computed(() =>
+  calcLeaveHours({
+    leaveDate: formData.value.leaveDate,
+    leaveDateEnd: formData.value.leaveDateEnd,
+    startTime: formData.value.startTime,
+    endTime: formData.value.endTime
+  })
+)
+
+const calculatedDuration = computed(() => formatDuration(calculatedHours.value))
+
+const pickDate = (value, pickerValue) => {
+  const [yearIndex, monthIndex, dayIndex] = pickerValue
+  const day = DAYS[dayIndex] || 1
+  return new Date(YEARS[yearIndex], MONTHS[monthIndex] - 1, day)
+}
+
+const openDatePicker = () => {
+  if (!canEdit.value) return
+  dateValue.value = toPickerValue(formData.value.applyDate)
+  showDatePicker.value = true
+}
+
+const openLeaveDatePicker = () => {
+  if (!canEdit.value) return
+  leaveDateValue.value = toPickerValue(formData.value.leaveDate)
+  showLeaveDatePicker.value = true
+}
+
+const openLeaveDateEndPicker = () => {
+  if (!canEdit.value) return
+  leaveDateEndValue.value = toPickerValue(formData.value.leaveDateEnd)
+  showLeaveDateEndPicker.value = true
+}
+
+const onDateChange = (event) => {
+  dateValue.value = event.detail.value
+}
+
+const confirmDate = () => {
+  formData.value.applyDate = pickDate(formData.value.applyDate, dateValue.value)
+  showDatePicker.value = false
+}
+
+const onLeaveDateChange = (event) => {
+  leaveDateValue.value = event.detail.value
+}
+
+const confirmLeaveDate = () => {
+  formData.value.leaveDate = pickDate(formData.value.leaveDate, leaveDateValue.value)
+  showLeaveDatePicker.value = false
+}
+
+const onLeaveDateEndChange = (event) => {
+  leaveDateEndValue.value = event.detail.value
+}
+
+const confirmLeaveDateEnd = () => {
+  formData.value.leaveDateEnd = pickDate(formData.value.leaveDateEnd, leaveDateEndValue.value)
+  showLeaveDateEndPicker.value = false
+}
+
+const onStartTimeChange = (event) => {
+  startTimeValue.value = event.detail.value
+}
+
+const confirmStartTime = () => {
+  formData.value.startTime = `${HOURS[startTimeValue.value[0]]}:${HALF_HOURS[startTimeValue.value[1]]}`
+  showStartTimePicker.value = false
+}
+
+const onEndTimeChange = (event) => {
+  endTimeValue.value = event.detail.value
+}
+
+const confirmEndTime = () => {
+  formData.value.endTime = `${HOURS[endTimeValue.value[0]]}:${HALF_HOURS[endTimeValue.value[1]]}`
+  showEndTimePicker.value = false
+}
+
+const onLeaveTypeChange = (event) => {
+  leaveTypeValue.value = event.detail.value
+}
+
+const confirmLeaveType = () => {
+  formData.value.leaveType = leaveTypeKeys[leaveTypeValue.value[0]]
+  showLeaveTypePicker.value = false
+}
+
+const applyDetail = (data) => {
+  formData.value.name = data.name || data.applicantName || ''
+  formData.value.department = data.department || ''
+  formData.value.contact = data.contact || ''
+  formData.value.leaveType = data.leaveType || 'OVERTIME_COMPENSATE'
+  formData.value.location = data.location || DEFAULT_LOCATION
+  formData.value.applyDate = data.applyDate ? new Date(String(data.applyDate).replace(/-/g, '/')) : new Date()
+  formData.value.leaveDate = data.leaveDate ? new Date(String(data.leaveDate).replace(/-/g, '/')) : new Date()
+  formData.value.leaveDateEnd = data.leaveDateEnd
+    ? new Date(String(data.leaveDateEnd).replace(/-/g, '/'))
+    : formData.value.leaveDate
+  formData.value.startTime = data.startTime || '08:30'
+  formData.value.endTime = data.endTime || '17:00'
+  formData.value.reason = data.reason || ''
+  formData.value.workAgent = data.workAgent || ''
+  formData.value.phone = data.phone || ''
+  formData.value.status = data.status || 'DRAFT'
+}
+
+const loadEditData = async () => {
+  try {
+    const data = await request({ url: `/leave/${editId.value}`, method: 'GET' })
+    applyDetail(data)
+  } catch (e) {
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
   }
 }
+
+/** 工时不传给后端，由服务端统一重算 */
+const buildPayload = (status) => ({
+  applicantName: formData.value.name,
+  contact: formData.value.contact,
+  leaveType: formData.value.leaveType,
+  location: formData.value.location,
+  applyDate: toDateParam(formData.value.applyDate),
+  leaveDate: toDateParam(formData.value.leaveDate),
+  leaveDateEnd: toDateParam(formData.value.leaveDateEnd),
+  startTime: formData.value.startTime,
+  endTime: formData.value.endTime,
+  reason: formData.value.reason,
+  workAgent: formData.value.workAgent,
+  phone: formData.value.phone,
+  status
+})
+
+const submitForm = (status) =>
+  request({
+    url: editId.value ? `/leave/${editId.value}` : '/leave',
+    method: editId.value ? 'PUT' : 'POST',
+    data: buildPayload(status)
+  })
+
+const handleSaveDraft = async () => {
+  if (!formData.value.reason) {
+    uni.showToast({ title: '请输入请假事由', icon: 'none' })
+    return
+  }
+  try {
+    await submitForm('DRAFT')
+    uni.showToast({ title: '保存成功', icon: 'success' })
+    setTimeout(() => uni.navigateBack(), 1500)
+  } catch (e) {
+    uni.showToast({ title: e.message || '保存失败', icon: 'none' })
+  }
+}
+
+const handleSubmit = async () => {
+  if (!formData.value.leaveDate) {
+    uni.showToast({ title: '请选择请假日期', icon: 'none' })
+    return
+  }
+  if (!formData.value.startTime || !formData.value.endTime) {
+    uni.showToast({ title: '请选择请假时间', icon: 'none' })
+    return
+  }
+  if (calculatedHours.value <= 0) {
+    uni.showToast({ title: '结束时间必须晚于开始时间', icon: 'none' })
+    return
+  }
+  if (!formData.value.reason) {
+    uni.showToast({ title: '请输入请假事由', icon: 'none' })
+    return
+  }
+  try {
+    await submitForm('PENDING')
+    uni.showToast({ title: '提交成功', icon: 'success' })
+    setTimeout(() => uni.reLaunch({ url: '/pages/index/index' }), 1500)
+  } catch (e) {
+    uni.showToast({ title: e.message || '提交失败', icon: 'none' })
+  }
+}
+
+const goBack = () => {
+  uni.navigateBack()
+}
+
+onLoad((options) => {
+  const userInfo = userStore.userInfo || uni.getStorageSync('userInfo')
+  if (userInfo) {
+    formData.value.name = userInfo.name || ''
+    formData.value.department = userInfo.department || ''
+  }
+  if (options && options.id) {
+    editId.value = options.id
+    loadEditData()
+  }
+})
 </script>
 
 <style scoped>

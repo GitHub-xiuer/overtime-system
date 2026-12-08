@@ -30,7 +30,7 @@
           <view class="approved-badge">已审批</view>
           <view class="info-row" v-if="detail.approverName"><text class="label">审批人</text><text class="value">{{ detail.approverName }}</text></view>
           <view class="info-row" v-if="detail.approveTime || detail.approvedAt"><text class="label">审批时间</text><text class="value">{{ formatDateTime(detail.approveTime || detail.approvedAt) }}</text></view>
-          <view class="info-row" v-if="detail.approvalRemark"><text class="label">审批意见</text><text class="value">{{ detail.approvalRemark }}</text></view>
+          <view class="info-row" v-if="detail.remark"><text class="label">审批意见</text><text class="value">{{ detail.remark }}</text></view>
           <view class="signature-display" v-if="detail.signature || detail.signatureData">
             <text class="signature-label">审批签名</text>
             <image :src="detail.signature || detail.signatureData" class="signature-img" mode="widthFix" />
@@ -42,7 +42,7 @@
           <view class="rejected-badge">已拒绝</view>
           <view class="info-row" v-if="detail.approverName"><text class="label">审批人</text><text class="value">{{ detail.approverName }}</text></view>
           <view class="info-row" v-if="detail.approveTime || detail.approvedAt"><text class="label">审批时间</text><text class="value">{{ formatDateTime(detail.approveTime || detail.approvedAt) }}</text></view>
-          <view class="info-row" v-if="detail.approvalRemark"><text class="label">拒绝原因</text><text class="value reject-reason">{{ detail.approvalRemark }}</text></view>
+          <view class="info-row" v-if="detail.remark"><text class="label">拒绝原因</text><text class="value reject-reason">{{ detail.remark }}</text></view>
         </view>
 
         <view class="approval-section" v-if="detail.status === 'PENDING'">
@@ -59,53 +59,47 @@
   </view>
 </template>
 
-<script>
-export default {
-  data() { return { detail: null } },
-  mounted() {
-    const self = this
-    setTimeout(function() {
-      const pages = getCurrentPages()
-      const currentPage = pages[pages.length - 1]
-      if (currentPage && currentPage.options && currentPage.options.id) { self.loadDetail(currentPage.options.id) }
-    }, 100)
-  },
-  computed: {
-    calculatedDuration() {
-      if (!this.detail || !this.detail.leaveDate || !this.detail.startTime || !this.detail.endTime) return '-'
-      const startDate = new Date(this.detail.leaveDate)
-      const endDate = this.detail.leaveDateEnd ? new Date(this.detail.leaveDateEnd) : new Date(this.detail.leaveDate)
-      const [sh, sm] = this.detail.startTime.split(':').map(Number)
-      const [eh, em] = this.detail.endTime.split(':').map(Number)
-      const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1
-      if (daysDiff > 1) {
-        const fullDays = daysDiff - 1
-        const hours = Math.ceil((eh * 60 + em - sh * 60 - sm) / 30) * 0.5
-        if (hours <= 0) return fullDays + '日'
-        return fullDays + '日 ' + Math.max(hours, 0).toFixed(1) + '小时'
-      }
-      const hours = Math.ceil((eh * 60 + em - sh * 60 - sm) / 30) * 0.5
-      if (hours >= 8) return '1日'
-      if (hours <= 0) return '-'
-      return hours.toFixed(1) + '小时'
-    }
-  },
-  methods: {
-    getLeaveTypeLabel(type) {
-      const map = { ANNUAL: '年休假', SICK: '事假', MARRIAGE: '婚假', MATERNITY: '产假', PATERNITY: '陪产假', CARING: '护理假', FUNERAL: '丧假', OVERTIME_COMPENSATE: '调休' }
-      return map[type] || '调休'
-    },
-    getStatusLabel(s) { const m = { DRAFT: '草稿', PENDING: '待审批', APPROVED: '已通过', REJECTED: '已拒绝' }; return m[s] || s || '未知' },
-    formatDate(date) { if (!date) return ''; const d = new Date(date); return d.getFullYear() + '-' + (d.getMonth()+1).toString().padStart(2,'0') + '-' + d.getDate().toString().padStart(2,'0') },
-    formatDateTime(dt) { if (!dt) return ''; const d = new Date(dt); return this.formatDate(d) + ' ' + d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0') },
-    loadDetail(id) {
-      const self = this
-      uni.request({ url: '/api/leave/' + id, method: 'GET', success(r) { if (r.statusCode === 200) self.detail = r.data; else uni.showToast({ title:'加载失败', icon:'none' }) }, fail() { uni.showToast({ title:'加载失败', icon:'none' }) } })
-    },
-    goToPrint() { if (this.detail) uni.navigateTo({ url: '/pages/leave/leave-print?id=' + this.detail.id }) },
-    goBack() { uni.navigateBack() }
-  }
+<script setup>
+import { computed, ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { request } from '@/utils/request.js'
+import { formatDate, formatDateTime } from '@/utils/date.js'
+import { calcLeaveHours, formatDuration } from '@/utils/work-hours.js'
+import { getLeaveTypeLabel, getStatusLabel } from '@/constants/application.js'
+
+const detail = ref(null)
+
+const calculatedDuration = computed(() => {
+  const data = detail.value
+  if (!data) return '-'
+  if (data.hours > 0) return formatDuration(data.hours)
+  return formatDuration(
+    calcLeaveHours({
+      leaveDate: data.leaveDate,
+      leaveDateEnd: data.leaveDateEnd,
+      startTime: data.startTime,
+      endTime: data.endTime
+    })
+  )
+})
+
+const goToPrint = () => {
+  if (!detail.value) return
+  uni.navigateTo({ url: `/pages/leave/leave-print?id=${detail.value.id}` })
 }
+
+const goBack = () => {
+  uni.navigateBack()
+}
+
+onLoad(async (options) => {
+  if (!options || !options.id) return
+  try {
+    detail.value = await request({ url: `/leave/${options.id}`, method: 'GET' })
+  } catch (e) {
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+  }
+})
 </script>
 
 <style scoped>

@@ -1,15 +1,31 @@
 package com.overtime.system.controller;
 
+import com.overtime.system.common.ApiResponse;
+import com.overtime.system.dto.ResetPasswordRequest;
+import com.overtime.system.dto.UserCreateRequest;
 import com.overtime.system.dto.UserDTO;
+import com.overtime.system.dto.UserUpdateRequest;
+import com.overtime.system.security.SecurityUtils;
 import com.overtime.system.service.UserService;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
+/**
+ * 用户管理。整组接口仅管理员可访问（方法级 + 路径级双重约束）。
+ */
 @RestController
 @RequestMapping("/api/admin/users")
+@PreAuthorize("hasRole('ADMIN')")
 public class AdminUserController {
 
     private final UserService userService;
@@ -19,50 +35,36 @@ public class AdminUserController {
     }
 
     @GetMapping
-    public ResponseEntity<List<UserDTO>> getAllUsers() {
-        return ResponseEntity.ok(userService.getAllUsers());
+    public ApiResponse<List<UserDTO>> getAllUsers() {
+        return ApiResponse.ok(userService.getAllUsers());
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<UserDTO> getUserById(@PathVariable Long id) {
-        return ResponseEntity.ok(userService.getUserById(id));
+    public ApiResponse<UserDTO> getUserById(@PathVariable Long id) {
+        return ApiResponse.ok(userService.getUserById(id));
     }
 
     @PostMapping
-    public ResponseEntity<UserDTO> createUser(@RequestBody Map<String, Object> request) {
-        UserDTO userDTO = new UserDTO();
-        userDTO.setEmployeeNo((String) request.get("employeeNo"));
-        userDTO.setName((String) request.get("name"));
-        userDTO.setRole((String) request.get("role"));
-        userDTO.setDepartment((String) request.get("department"));
-        userDTO.setPosition((String) request.get("position"));
-        
-        String password = (String) request.get("password");
-        if (password == null || password.isEmpty()) {
-            password = "***REMOVED***";
-        }
-
-        return ResponseEntity.ok(userService.createUser(userDTO, password));
+    public ApiResponse<UserDTO> createUser(@Valid @RequestBody UserCreateRequest request) {
+        return ApiResponse.ok(userService.createUser(request));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<UserDTO> updateUser(@PathVariable Long id, @RequestBody UserDTO userDTO) {
-        return ResponseEntity.ok(userService.updateUser(id, userDTO));
+    public ApiResponse<UserDTO> updateUser(@PathVariable Long id,
+                                           @Valid @RequestBody UserUpdateRequest request) {
+        return ApiResponse.ok(userService.updateUser(id, request));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
-        userService.deleteUser(id);
-        return ResponseEntity.ok().build();
+    public ApiResponse<Void> deleteUser(@PathVariable Long id) {
+        userService.deleteUser(id, SecurityUtils.currentUser());
+        return ApiResponse.ok();
     }
 
     @PutMapping("/{id}/reset-password")
-    public ResponseEntity<Void> resetPassword(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String newPassword = request.get("password");
-        if (newPassword == null || newPassword.isEmpty()) {
-            newPassword = "***REMOVED***";
-        }
-        userService.resetPassword(id, newPassword);
-        return ResponseEntity.ok().build();
+    public ApiResponse<Void> resetPassword(@PathVariable Long id,
+                                           @Valid @RequestBody ResetPasswordRequest request) {
+        userService.resetPassword(id, request);
+        return ApiResponse.ok();
     }
 }

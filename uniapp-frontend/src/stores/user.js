@@ -1,51 +1,57 @@
 /**
- * 用户状态管理 (Pinia Store)
+ * 用户状态管理（Pinia Store）。
+ *
+ * 改造点：删除了调用 /auth/wx-login 的 login()，该接口后端并不存在，属于无效代码；
+ * 登录态统一通过 setSession 写入，避免各页面各自操作 storage 导致状态不一致。
  */
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
-import { post } from '@/utils/request.js'
+import { computed, ref } from 'vue'
+
+const TOKEN_KEY = 'token'
+const USER_KEY = 'userInfo'
 
 export const useUserStore = defineStore('user', () => {
-  // State
-  const token = ref(uni.getStorageSync('token') || '')
-  const userInfo = ref(uni.getStorageSync('userInfo') || null)
-  const isLoggedIn = computed(() => !!token.value)
+  const token = ref(uni.getStorageSync(TOKEN_KEY) || '')
+  const userInfo = ref(uni.getStorageSync(USER_KEY) || null)
 
-  // Actions
-  const login = async (code) => {
-    try {
-      const res = await post('/auth/wx-login', { code })
-      
-      token.value = res.token
-      userInfo.value = res.user
-      
-      uni.setStorageSync('token', res.token)
-      uni.setStorageSync('userInfo', res.user)
-      
-      return res
-    } catch (error) {
-      console.error('登录失败:', error)
-      throw error
+  const isLoggedIn = computed(() => !!token.value)
+  const isAdmin = computed(() => userInfo.value?.role === 'ADMIN')
+  const isLeader = computed(() => ['LEADER', 'HR', 'ADMIN'].includes(userInfo.value?.role))
+  const isHR = computed(() => ['HR', 'ADMIN'].includes(userInfo.value?.role))
+
+  /** 登录成功后统一写入内存与本地存储 */
+  const setSession = (session) => {
+    const nextToken = session?.token || ''
+    const nextUser = session?.user || null
+    token.value = nextToken
+    userInfo.value = nextUser
+    if (nextToken) {
+      uni.setStorageSync(TOKEN_KEY, nextToken)
     }
+    if (nextUser) {
+      uni.setStorageSync(USER_KEY, nextUser)
+    }
+  }
+
+  /** 页面刷新时从本地存储恢复登录态 */
+  const restoreSession = () => {
+    token.value = uni.getStorageSync(TOKEN_KEY) || ''
+    userInfo.value = uni.getStorageSync(USER_KEY) || null
+    return isLoggedIn.value
   }
 
   const logout = () => {
     token.value = ''
     userInfo.value = null
-    uni.removeStorageSync('token')
-    uni.removeStorageSync('userInfo')
+    uni.removeStorageSync(TOKEN_KEY)
+    uni.removeStorageSync(USER_KEY)
     uni.reLaunch({ url: '/pages/login/login' })
   }
 
   const updateUserInfo = (info) => {
     userInfo.value = { ...userInfo.value, ...info }
-    uni.setStorageSync('userInfo', userInfo.value)
+    uni.setStorageSync(USER_KEY, userInfo.value)
   }
-
-  // 角色判断
-  const isAdmin = computed(() => userInfo.value?.role === 'ADMIN')
-  const isLeader = computed(() => ['LEADER', 'HR', 'ADMIN'].includes(userInfo.value?.role))
-  const isHR = computed(() => ['HR', 'ADMIN'].includes(userInfo.value?.role))
 
   return {
     token,
@@ -54,7 +60,8 @@ export const useUserStore = defineStore('user', () => {
     isAdmin,
     isLeader,
     isHR,
-    login,
+    setSession,
+    restoreSession,
     logout,
     updateUserInfo,
   }

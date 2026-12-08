@@ -84,12 +84,12 @@
             </view>
           </view>
           <view v-if="showAddModal" class="form-item">
-            <text class="label">初始密码（默认***REMOVED***）</text>
+            <text class="label">初始密码（6-32 位）</text>
             <input
               class="input"
               v-model="formData.password"
               type="password"
-              placeholder="留空则使用默认密码"
+              placeholder="请输入初始密码"
             />
           </view>
         </view>
@@ -128,8 +128,16 @@
         </view>
         <view class="modal-body">
           <view class="reset-info">
-            <text>确定要重置用户「{{ currentUser?.name }}」的密码吗？</text>
-            <text class="hint">新密码将设置为：***REMOVED***</text>
+            <text>为「{{ currentUser?.name }}」设置新密码</text>
+          </view>
+          <view class="form-item">
+            <text class="label">新密码（6-32 位）</text>
+            <input
+              class="input"
+              v-model="newPassword"
+              type="password"
+              placeholder="请输入新密码"
+            />
           </view>
         </view>
         <view class="modal-footer">
@@ -151,6 +159,7 @@ const showEditModal = ref(false)
 const showResetModal = ref(false)
 const showRoleModal = ref(false)
 const currentUser = ref(null)
+const newPassword = ref('')
 
 const roles = [
   { label: '普通员工', value: 'EMPLOYEE' },
@@ -252,6 +261,15 @@ const handleSave = async () => {
     return
   }
 
+  // 后端不再使用默认密码，新增用户必须显式设置
+  if (showAddModal.value && (!formData.value.password || formData.value.password.length < 6)) {
+    uni.showToast({
+      title: '请输入至少 6 位初始密码',
+      icon: 'none',
+    })
+    return
+  }
+
   try {
     if (showAddModal.value) {
       await request({
@@ -286,15 +304,24 @@ const handleSave = async () => {
 
 const openResetModal = (user) => {
   currentUser.value = user
+  newPassword.value = ''
   showResetModal.value = true
 }
 
 const closeResetModal = () => {
   showResetModal.value = false
   currentUser.value = null
+  newPassword.value = ''
 }
 
 const handleResetPassword = async () => {
+  if (!newPassword.value || newPassword.value.length < 6) {
+    uni.showToast({
+      title: '请输入至少 6 位新密码',
+      icon: 'none',
+    })
+    return
+  }
   try {
     await request({
       url: `/admin/users/${currentUser.value.id}/reset-password`,
@@ -308,7 +335,7 @@ const handleResetPassword = async () => {
     closeResetModal()
   } catch (e) {
     uni.showToast({
-      title: '密码重置失败',
+      title: e.message || '密码重置失败',
       icon: 'none',
     })
   }

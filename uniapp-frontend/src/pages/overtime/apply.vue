@@ -173,93 +173,23 @@
         </view>
         <view class="time-row">
           <text class="time-label">时：</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '00'}" @click="timeCalendar.hour = '00'">00</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '01'}" @click="timeCalendar.hour = '01'">01</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '02'}" @click="timeCalendar.hour = '02'">02</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '03'}" @click="timeCalendar.hour = '03'">03</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '04'}" @click="timeCalendar.hour = '04'">04</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '05'}" @click="timeCalendar.hour = '05'">05</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '06'}" @click="timeCalendar.hour = '06'">06</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '07'}" @click="timeCalendar.hour = '07'">07</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '08'}" @click="timeCalendar.hour = '08'">08</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '09'}" @click="timeCalendar.hour = '09'">09</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '10'}" @click="timeCalendar.hour = '10'">10</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '11'}" @click="timeCalendar.hour = '11'">11</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '12'}" @click="timeCalendar.hour = '12'">12</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '13'}" @click="timeCalendar.hour = '13'">13</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '14'}" @click="timeCalendar.hour = '14'">14</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '15'}" @click="timeCalendar.hour = '15'">15</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '16'}" @click="timeCalendar.hour = '16'">16</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '17'}" @click="timeCalendar.hour = '17'">17</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '18'}" @click="timeCalendar.hour = '18'">18</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '19'}" @click="timeCalendar.hour = '19'">19</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '20'}" @click="timeCalendar.hour = '20'">20</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '21'}" @click="timeCalendar.hour = '21'">21</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '22'}" @click="timeCalendar.hour = '22'">22</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.hour === '23'}" @click="timeCalendar.hour = '23'">23</text>
+          <text
+            v-for="hourItem in HOUR_OPTIONS"
+            :key="hourItem"
+            class="time-item"
+            :class="{ 'time-item-active': timeCalendar.hour === hourItem }"
+            @click="timeCalendar.hour = hourItem"
+          >{{ hourItem }}</text>
         </view>
         <view class="time-row">
           <text class="time-label">分：</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '00'}" @click="timeCalendar.minute = '00'">00</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '01'}" @click="timeCalendar.minute = '01'">01</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '02'}" @click="timeCalendar.minute = '02'">02</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '03'}" @click="timeCalendar.minute = '03'">03</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '04'}" @click="timeCalendar.minute = '04'">04</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '05'}" @click="timeCalendar.minute = '05'">05</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '06'}" @click="timeCalendar.minute = '06'">06</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '07'}" @click="timeCalendar.minute = '07'">07</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '08'}" @click="timeCalendar.minute = '08'">08</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '09'}" @click="timeCalendar.minute = '09'">09</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '10'}" @click="timeCalendar.minute = '10'">10</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '11'}" @click="timeCalendar.minute = '11'">11</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '12'}" @click="timeCalendar.minute = '12'">12</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '13'}" @click="timeCalendar.minute = '13'">13</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '14'}" @click="timeCalendar.minute = '14'">14</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '15'}" @click="timeCalendar.minute = '15'">15</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '16'}" @click="timeCalendar.minute = '16'">16</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '17'}" @click="timeCalendar.minute = '17'">17</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '18'}" @click="timeCalendar.minute = '18'">18</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '19'}" @click="timeCalendar.minute = '19'">19</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '20'}" @click="timeCalendar.minute = '20'">20</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '21'}" @click="timeCalendar.minute = '21'">21</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '22'}" @click="timeCalendar.minute = '22'">22</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '23'}" @click="timeCalendar.minute = '23'">23</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '24'}" @click="timeCalendar.minute = '24'">24</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '25'}" @click="timeCalendar.minute = '25'">25</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '26'}" @click="timeCalendar.minute = '26'">26</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '27'}" @click="timeCalendar.minute = '27'">27</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '28'}" @click="timeCalendar.minute = '28'">28</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '29'}" @click="timeCalendar.minute = '29'">29</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '30'}" @click="timeCalendar.minute = '30'">30</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '31'}" @click="timeCalendar.minute = '31'">31</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '32'}" @click="timeCalendar.minute = '32'">32</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '33'}" @click="timeCalendar.minute = '33'">33</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '34'}" @click="timeCalendar.minute = '34'">34</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '35'}" @click="timeCalendar.minute = '35'">35</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '36'}" @click="timeCalendar.minute = '36'">36</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '37'}" @click="timeCalendar.minute = '37'">37</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '38'}" @click="timeCalendar.minute = '38'">38</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '39'}" @click="timeCalendar.minute = '39'">39</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '40'}" @click="timeCalendar.minute = '40'">40</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '41'}" @click="timeCalendar.minute = '41'">41</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '42'}" @click="timeCalendar.minute = '42'">42</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '43'}" @click="timeCalendar.minute = '43'">43</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '44'}" @click="timeCalendar.minute = '44'">44</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '45'}" @click="timeCalendar.minute = '45'">45</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '46'}" @click="timeCalendar.minute = '46'">46</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '47'}" @click="timeCalendar.minute = '47'">47</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '48'}" @click="timeCalendar.minute = '48'">48</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '49'}" @click="timeCalendar.minute = '49'">49</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '50'}" @click="timeCalendar.minute = '50'">50</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '51'}" @click="timeCalendar.minute = '51'">51</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '52'}" @click="timeCalendar.minute = '52'">52</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '53'}" @click="timeCalendar.minute = '53'">53</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '54'}" @click="timeCalendar.minute = '54'">54</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '55'}" @click="timeCalendar.minute = '55'">55</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '56'}" @click="timeCalendar.minute = '56'">56</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '57'}" @click="timeCalendar.minute = '57'">57</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '58'}" @click="timeCalendar.minute = '58'">58</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendar.minute === '59'}" @click="timeCalendar.minute = '59'">59</text>
+          <text
+            v-for="minuteItem in MINUTE_OPTIONS"
+            :key="minuteItem"
+            class="time-item"
+            :class="{ 'time-item-active': timeCalendar.minute === minuteItem }"
+            @click="timeCalendar.minute = minuteItem"
+          >{{ minuteItem }}</text>
         </view>
         <view class="calendar-footer">
           <button class="calendar-cancel" @click="showStartTimePicker = false">取消</button>
@@ -300,93 +230,23 @@
         </view>
         <view class="time-row">
           <text class="time-label">时：</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '00'}" @click="timeCalendarEnd.hour = '00'">00</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '01'}" @click="timeCalendarEnd.hour = '01'">01</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '02'}" @click="timeCalendarEnd.hour = '02'">02</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '03'}" @click="timeCalendarEnd.hour = '03'">03</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '04'}" @click="timeCalendarEnd.hour = '04'">04</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '05'}" @click="timeCalendarEnd.hour = '05'">05</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '06'}" @click="timeCalendarEnd.hour = '06'">06</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '07'}" @click="timeCalendarEnd.hour = '07'">07</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '08'}" @click="timeCalendarEnd.hour = '08'">08</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '09'}" @click="timeCalendarEnd.hour = '09'">09</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '10'}" @click="timeCalendarEnd.hour = '10'">10</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '11'}" @click="timeCalendarEnd.hour = '11'">11</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '12'}" @click="timeCalendarEnd.hour = '12'">12</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '13'}" @click="timeCalendarEnd.hour = '13'">13</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '14'}" @click="timeCalendarEnd.hour = '14'">14</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '15'}" @click="timeCalendarEnd.hour = '15'">15</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '16'}" @click="timeCalendarEnd.hour = '16'">16</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '17'}" @click="timeCalendarEnd.hour = '17'">17</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '18'}" @click="timeCalendarEnd.hour = '18'">18</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '19'}" @click="timeCalendarEnd.hour = '19'">19</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '20'}" @click="timeCalendarEnd.hour = '20'">20</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '21'}" @click="timeCalendarEnd.hour = '21'">21</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '22'}" @click="timeCalendarEnd.hour = '22'">22</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.hour === '23'}" @click="timeCalendarEnd.hour = '23'">23</text>
+          <text
+            v-for="hourItem in HOUR_OPTIONS"
+            :key="hourItem"
+            class="time-item"
+            :class="{ 'time-item-active': timeCalendarEnd.hour === hourItem }"
+            @click="timeCalendarEnd.hour = hourItem"
+          >{{ hourItem }}</text>
         </view>
         <view class="time-row">
           <text class="time-label">分：</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '00'}" @click="timeCalendarEnd.minute = '00'">00</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '01'}" @click="timeCalendarEnd.minute = '01'">01</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '02'}" @click="timeCalendarEnd.minute = '02'">02</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '03'}" @click="timeCalendarEnd.minute = '03'">03</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '04'}" @click="timeCalendarEnd.minute = '04'">04</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '05'}" @click="timeCalendarEnd.minute = '05'">05</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '06'}" @click="timeCalendarEnd.minute = '06'">06</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '07'}" @click="timeCalendarEnd.minute = '07'">07</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '08'}" @click="timeCalendarEnd.minute = '08'">08</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '09'}" @click="timeCalendarEnd.minute = '09'">09</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '10'}" @click="timeCalendarEnd.minute = '10'">10</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '11'}" @click="timeCalendarEnd.minute = '11'">11</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '12'}" @click="timeCalendarEnd.minute = '12'">12</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '13'}" @click="timeCalendarEnd.minute = '13'">13</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '14'}" @click="timeCalendarEnd.minute = '14'">14</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '15'}" @click="timeCalendarEnd.minute = '15'">15</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '16'}" @click="timeCalendarEnd.minute = '16'">16</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '17'}" @click="timeCalendarEnd.minute = '17'">17</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '18'}" @click="timeCalendarEnd.minute = '18'">18</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '19'}" @click="timeCalendarEnd.minute = '19'">19</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '20'}" @click="timeCalendarEnd.minute = '20'">20</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '21'}" @click="timeCalendarEnd.minute = '21'">21</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '22'}" @click="timeCalendarEnd.minute = '22'">22</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '23'}" @click="timeCalendarEnd.minute = '23'">23</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '24'}" @click="timeCalendarEnd.minute = '24'">24</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '25'}" @click="timeCalendarEnd.minute = '25'">25</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '26'}" @click="timeCalendarEnd.minute = '26'">26</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '27'}" @click="timeCalendarEnd.minute = '27'">27</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '28'}" @click="timeCalendarEnd.minute = '28'">28</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '29'}" @click="timeCalendarEnd.minute = '29'">29</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '30'}" @click="timeCalendarEnd.minute = '30'">30</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '31'}" @click="timeCalendarEnd.minute = '31'">31</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '32'}" @click="timeCalendarEnd.minute = '32'">32</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '33'}" @click="timeCalendarEnd.minute = '33'">33</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '34'}" @click="timeCalendarEnd.minute = '34'">34</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '35'}" @click="timeCalendarEnd.minute = '35'">35</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '36'}" @click="timeCalendarEnd.minute = '36'">36</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '37'}" @click="timeCalendarEnd.minute = '37'">37</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '38'}" @click="timeCalendarEnd.minute = '38'">38</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '39'}" @click="timeCalendarEnd.minute = '39'">39</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '40'}" @click="timeCalendarEnd.minute = '40'">40</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '41'}" @click="timeCalendarEnd.minute = '41'">41</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '42'}" @click="timeCalendarEnd.minute = '42'">42</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '43'}" @click="timeCalendarEnd.minute = '43'">43</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '44'}" @click="timeCalendarEnd.minute = '44'">44</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '45'}" @click="timeCalendarEnd.minute = '45'">45</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '46'}" @click="timeCalendarEnd.minute = '46'">46</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '47'}" @click="timeCalendarEnd.minute = '47'">47</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '48'}" @click="timeCalendarEnd.minute = '48'">48</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '49'}" @click="timeCalendarEnd.minute = '49'">49</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '50'}" @click="timeCalendarEnd.minute = '50'">50</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '51'}" @click="timeCalendarEnd.minute = '51'">51</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '52'}" @click="timeCalendarEnd.minute = '52'">52</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '53'}" @click="timeCalendarEnd.minute = '53'">53</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '54'}" @click="timeCalendarEnd.minute = '54'">54</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '55'}" @click="timeCalendarEnd.minute = '55'">55</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '56'}" @click="timeCalendarEnd.minute = '56'">56</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '57'}" @click="timeCalendarEnd.minute = '57'">57</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '58'}" @click="timeCalendarEnd.minute = '58'">58</text>
-          <text class="time-item" :class="{'time-item-active': timeCalendarEnd.minute === '59'}" @click="timeCalendarEnd.minute = '59'">59</text>
+          <text
+            v-for="minuteItem in MINUTE_OPTIONS"
+            :key="minuteItem"
+            class="time-item"
+            :class="{ 'time-item-active': timeCalendarEnd.minute === minuteItem }"
+            @click="timeCalendarEnd.minute = minuteItem"
+          >{{ minuteItem }}</text>
         </view>
         <view class="calendar-footer">
           <button class="calendar-cancel" @click="showEndTimePicker = false">取消</button>
@@ -402,8 +262,14 @@ import { ref, reactive, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user.js'
 import { request } from '@/utils/request.js'
+import { formatDate, formatDateTime, parseDate, toDateParam } from '@/utils/date.js'
+import { calcOvertimeHours } from '@/utils/work-hours.js'
 
 const userStore = useUserStore()
+
+// 时分选项由模板 v-for 渲染，替代原先手写的 24 + 60 个节点
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'))
+const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'))
 
 // 编辑模式的 id
 const editId = ref(null)
@@ -617,7 +483,7 @@ const overtimeTypes = [
 const formData = ref({
   applicantName: '',
   position: '',
-  applyDate: null,
+  applyDate: new Date(),
   overtimeType: 'WORKDAY',
   startTime: '',
   endTime: '',
@@ -625,36 +491,10 @@ const formData = ref({
   status: 'DRAFT'
 })
 
-const calculateHours = computed(() => {
-  if (!formData.value.startTime || !formData.value.endTime) {
-    return 0
-  }
-  const start = new Date(formData.value.startTime)
-  const end = new Date(formData.value.endTime)
-  if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-    return 0
-  }
-  const diffMin = (end.getTime() - start.getTime()) / (1000 * 60)
-  if (diffMin <= 0) return 0
-  return Math.ceil(diffMin / 30) * 0.5
-})
-
-const formatDate = (date) => {
-  if (!date) return ''
-  const d = new Date(date)
-  return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`
-}
-
-const formatDateTime = (dt) => {
-  if (!dt) return ''
-  const d = new Date(dt)
-  const y = d.getFullYear()
-  const m = (d.getMonth() + 1).toString().padStart(2, '0')
-  const day = d.getDate().toString().padStart(2, '0')
-  const h = d.getHours().toString().padStart(2, '0')
-  const min = d.getMinutes().toString().padStart(2, '0')
-  return `${y}-${m}-${day} ${h}:${min}`
-}
+// 仅用于表单实时预览，落库以服务端计算结果为准
+const calculateHours = computed(() =>
+  calcOvertimeHours({ startTime: formData.value.startTime, endTime: formData.value.endTime })
+)
 
 const getTypeLabel = (type) => {
   const t = overtimeTypes.find(item => item.value === type)
@@ -675,15 +515,36 @@ const loadEditData = async () => {
 
     formData.value.applicantName = res.applicantName || ''
     formData.value.position = res.position || ''
-    formData.value.applyDate = res.applyDate ? new Date(res.applyDate) : null
+    formData.value.applyDate = parseDate(res.applyDate) || new Date()
     formData.value.overtimeType = res.overtimeType || 'WORKDAY'
     formData.value.startTime = res.startTime || ''
     formData.value.endTime = res.endTime || ''
     formData.value.reason = res.reason || ''
     formData.value.status = res.status || 'DRAFT'
   } catch (e) {
-    uni.showToast({ title: '加载失败', icon: 'none' })
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
   }
+}
+
+const buildPayload = () => ({
+  applicantName: formData.value.applicantName,
+  position: formData.value.position,
+  applyDate: toDateParam(formData.value.applyDate),
+  overtimeType: formData.value.overtimeType,
+  startTime: formData.value.startTime,
+  endTime: formData.value.endTime,
+  reason: formData.value.reason,
+  status: formData.value.status
+})
+
+// 工时由服务端统一重算，不再上传 hours / actualHours
+const submitForm = (status) => {
+  formData.value.status = status
+  return request({
+    url: isEdit.value ? `/overtime/${editId.value}` : '/overtime',
+    method: isEdit.value ? 'PUT' : 'POST',
+    data: buildPayload()
+  })
 }
 
 const handleSaveDraft = async () => {
@@ -692,35 +553,14 @@ const handleSaveDraft = async () => {
     return
   }
 
-  formData.value.status = 'DRAFT'
   try {
-    if (isEdit.value) {
-      await request({
-        url: `/overtime/${editId.value}`,
-        method: 'PUT',
-        data: {
-          ...formData.value,
-          hours: calculateHours.value,
-          actualHours: calculateHours.value
-        }
-      })
-    } else {
-      await request({
-        url: '/overtime',
-        method: 'POST',
-        data: {
-          ...formData.value,
-          hours: calculateHours.value,
-          actualHours: calculateHours.value
-        }
-      })
-    }
+    await submitForm('DRAFT')
     uni.showToast({ title: '保存成功', icon: 'success' })
     setTimeout(() => {
       uni.navigateBack()
     }, 1500)
   } catch (e) {
-    uni.showToast({ title: '保存失败', icon: 'none' })
+    uni.showToast({ title: e.message || '保存失败', icon: 'none' })
   }
 }
 
@@ -742,29 +582,8 @@ const handleSubmit = async () => {
     return
   }
 
-  formData.value.status = 'PENDING'
   try {
-    if (isEdit.value) {
-      await request({
-        url: `/overtime/${editId.value}`,
-        method: 'PUT',
-        data: {
-          ...formData.value,
-          hours: calculateHours.value,
-          actualHours: calculateHours.value
-        }
-      })
-    } else {
-      await request({
-        url: '/overtime',
-        method: 'POST',
-        data: {
-          ...formData.value,
-          hours: calculateHours.value,
-          actualHours: calculateHours.value
-        }
-      })
-    }
+    await submitForm('PENDING')
     uni.showToast({ title: '提交成功', icon: 'success' })
     setTimeout(() => {
       uni.reLaunch({

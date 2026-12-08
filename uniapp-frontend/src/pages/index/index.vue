@@ -101,19 +101,11 @@
 import { ref, onMounted } from 'vue'
 import { useUserStore } from '@/stores/user.js'
 import { request } from '@/utils/request.js'
+import { formatDate, formatDateTime } from '@/utils/date.js'
+import { getRoleLabel } from '@/constants/application.js'
 
 const userStore = useUserStore()
 const recentApplications = ref([])
-
-const getRoleLabel = (role) => {
-  const roleMap = {
-    EMPLOYEE: '普通员工',
-    LEADER: '审核人员',
-    HR: 'HR',
-    ADMIN: '管理员',
-  }
-  return roleMap[role] || role
-}
 
 const goToLogin = () => {
   uni.redirectTo({
@@ -165,32 +157,10 @@ const handleLogout = () => {
     content: '确定要退出登录吗？',
     success: (res) => {
       if (res.confirm) {
-        userStore.token = ''
-        userStore.userInfo = null
-        uni.removeStorageSync('token')
-        uni.removeStorageSync('userInfo')
-        uni.showToast({
-          title: '已退出',
-          icon: 'success',
-        })
-        setTimeout(() => {
-          goToLogin()
-        }, 1000)
+        userStore.logout()
       }
     },
   })
-}
-
-const formatDate = (date) => {
-  if (!date) return ''
-  const d = new Date(date)
-  return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`
-}
-
-const formatDateTime = (dateTime) => {
-  if (!dateTime) return ''
-  const d = new Date(dateTime)
-  return `${formatDate(d)} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`
 }
 
 const viewApplication = (item) => {
@@ -227,12 +197,7 @@ const loadRecentApplications = async () => {
 }
 
 onMounted(() => {
-  const token = uni.getStorageSync('token')
-  const userInfo = uni.getStorageSync('userInfo')
-
-  if (token && userInfo) {
-    userStore.token = token
-    userStore.userInfo = userInfo
+  if (userStore.restoreSession()) {
     loadRecentApplications()
   } else {
     goToLogin()
